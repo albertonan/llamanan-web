@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-3 -3 93 22" shape-rendering="crispEdges">
+  <defs>
+    <linearGradient id="cream" x2="0" y2="1">
+      <stop stop-color="#fff"/><stop offset=".18" stop-color="#fff"/>
+      <stop offset=".18" stop-color="#fff7df"/><stop offset=".71" stop-color="#ffefd7"/>
+      <stop offset=".71" stop-color="#ffdfcb"/><stop offset=".91" stop-color="#ffdfcb"/>
+      <stop offset=".91" stop-color="#f8a5ae"/>
+    </linearGradient>
+    <linearGradient id="gold" x2="0" y2="1">
+      <stop stop-color="#fff5a8"/><stop offset=".18" stop-color="#fff5a8"/>
+      <stop offset=".18" stop-color="#ffdf5d"/><stop offset=".65" stop-color="#ffcd3f"/>
+      <stop offset=".65" stop-color="#ffac27"/><stop offset=".91" stop-color="#ffac27"/>
+      <stop offset=".91" stop-color="#ff751f"/>
+    </linearGradient>
+    <path id="L" d="M0 0h4v10h4v3H0z"/>
+    <path id="A" fill-rule="evenodd" d="M0 2h1V1h1V0h5v1h1v1h1v11H5.5V9h-2v4H0z M3.5 3v3h2V3z"/>
+    <path id="M" d="M0 0h4v2h1v2h1V2h1V0h4v13H8V6H7v2H6v2H5V8H4V6H3v7H0z"/>
+    <path id="N" d="M0 0h3v2h1v2h1v2h1V0h3v13H6v-2H5V9H4V7H3v6H0z"/>
+    <g id="first"><use href="#L"/><use href="#L" x="10"/><use href="#A" x="20"/><use href="#M" x="31"/><use href="#A" x="44"/></g>
+    <g id="last"><use href="#N" x="55"/><use href="#A" x="66"/><use href="#N" x="77"/></g>
+    <g id="all"><use href="#first"/><use href="#last"/></g>
+  </defs>
+  <g stroke="#160e31" stroke-width="3">
+    <use href="#all" y="3"/><use href="#all" y="1.5"/><use href="#all"/>
+  </g>
+  <use href="#first" y="2" fill="#9c497c"/><use href="#last" y="2" fill="#b13a43"/>
+  <use href="#all" stroke="#291334" stroke-width="1.8"/>
+  <use href="#first" fill="url(#cream)"/><use href="#last" fill="url(#gold)"/>
+</svg>

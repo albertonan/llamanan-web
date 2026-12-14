@@ -1,0 +1,1010 @@
+@font-face {
+  font-family: Jersey;
+  src: url(assets/jersey.woff2) format('woff2');
+  font-display: swap;
+}
+:root {
+  color-scheme: dark;
+  --ink: #130e2e;
+  --cream: #fff8df;
+  --lav: #d5c6ff;
+  --yellow: #ffda69;
+  --pad: max(18px, 3vmin);
+  --step: 4px;
+  font:
+    min(1.25vw, 2.1dvh)/1 Jersey,
+    monospace;
+  color: var(--cream);
+  background: var(--ink);
+  -webkit-tap-highlight-color: transparent;
+}
+* {
+  box-sizing: border-box;
+}
+[hidden],
+.defs {
+  display: none !important;
+}
+body,
+h1,
+h2 {
+  margin: 0;
+}
+body {
+  height: 100dvh;
+  overflow: hidden;
+  user-select: none;
+  touch-action: manipulation;
+  -webkit-user-select: none;
+}
+button {
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  border: none;
+  background: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45em;
+  padding: 0;
+  white-space: nowrap;
+  touch-action: manipulation;
+}
+button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+button:focus-visible {
+  outline: 3px solid white;
+  outline-offset: -7px;
+}
+svg {
+  width: 1em;
+  height: 1em;
+  fill: currentColor;
+  flex: none;
+  filter: drop-shadow(0 2px 0 #180d3566);
+}
+img {
+  image-rendering: pixelated;
+  -webkit-user-drag: none;
+}
+.flip {
+  transform: scaleX(-1);
+}
+#landscape {
+  image-rendering: pixelated;
+  position: fixed;
+  inset: 0;
+  background: #231b5e url(assets/valle.png) center/100% 100% no-repeat;
+  z-index: -1;
+}
+#mascot {
+  position: absolute;
+  clip-path: inset(0 1px);
+  width: min(8vw, 14vh);
+  aspect-ratio: 26/38;
+  left: 21%;
+  bottom: 26%;
+  transform: translateX(-50%);
+  background: url(assets/llamaroto.png) 0 0/800% 200%;
+  image-rendering: pixelated;
+  filter: drop-shadow(0 5px 0 #30134566);
+  animation: breathe 2.4s steps(2) infinite;
+  transform-origin: bottom;
+}
+@keyframes breathe {
+  50% {
+    scale: 1 0.974;
+  }
+}
+#lights i,
+h1:before,
+h1:after {
+  position: absolute;
+  display: block;
+  width: 4px;
+  height: 4px;
+  background: #fff4ab;
+  box-shadow: 0 0 7px 2px #ffac47;
+  animation: glow 4s infinite alternate;
+}
+@keyframes glow {
+  0%,
+  20% {
+    opacity: 0;
+  }
+  65% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0.4;
+    translate: 0 -14px;
+  }
+}
+header {
+  position: fixed;
+  top: max(env(safe-area-inset-top), var(--pad));
+  left: max(env(safe-area-inset-left), var(--pad));
+  right: max(env(safe-area-inset-right), var(--pad));
+  display: flex;
+  justify-content: space-between;
+  z-index: 2;
+  pointer-events: none;
+}
+header button {
+  pointer-events: all;
+}
+.tools,
+.pair,
+.row,
+.value,
+#health,
+#score,
+#lives {
+  display: flex;
+  align-items: center;
+}
+.tools {
+  gap: 10px;
+}
+.box {
+  --edge: #9884d4;
+  --light: #514289;
+  --low: #241945;
+  --base: #362b67;
+  --s: var(--step);
+  --c: calc(var(--s) * 2);
+  --r: calc(100% - var(--s));
+  --b: calc(100% - var(--c));
+  position: relative;
+  isolation: isolate;
+  background: var(--ink);
+  clip-path: polygon(
+    0 var(--c),
+    var(--s) var(--c),
+    var(--s) var(--s),
+    var(--c) var(--s),
+    var(--c) 0,
+    var(--b) 0,
+    var(--b) var(--s),
+    var(--r) var(--s),
+    var(--r) var(--c),
+    100% var(--c),
+    100% var(--b),
+    var(--r) var(--b),
+    var(--r) var(--r),
+    var(--b) var(--r),
+    var(--b) 100%,
+    var(--c) 100%,
+    var(--c) var(--r),
+    var(--s) var(--r),
+    var(--s) var(--b),
+    0 var(--b)
+  );
+  text-shadow: 0 2px 0 var(--ink);
+  padding-bottom: var(--s);
+}
+.box:before,
+.box:after {
+  content: '';
+  position: absolute;
+  inset: var(--s) var(--s) calc(var(--s) * 1.6);
+  clip-path: inherit;
+  background: var(--edge);
+  z-index: -1;
+}
+.box:after {
+  inset: calc(var(--s) + 2px) calc(var(--s) + 2px) calc(var(--s) * 1.6 + 2px);
+  background: linear-gradient(
+    var(--light) var(--s),
+    var(--base) var(--s),
+    var(--base) calc(100% - var(--s) * 1.4),
+    var(--low) 0
+  );
+}
+.small {
+  --step: 3px;
+  --base: #2b2157;
+  --light: #413572;
+  --edge: #8175bf;
+  width: clamp(44px, 3.2rem, 60px);
+  height: clamp(44px, 3.2rem, 60px);
+  font-size: clamp(22px, 1.52rem, 32px);
+}
+#language {
+  width: auto;
+  padding-inline: 0.74em;
+  gap: 0.35em;
+}
+#language svg {
+  width: 0.9em;
+}
+button {
+  transition:
+    filter 0.12s,
+    translate 0.12s;
+}
+@media (hover: hover) {
+  button:hover:enabled {
+    filter: brightness(1.23);
+    translate: 0 -2px;
+  }
+}
+button:active:enabled,
+button.pressed {
+  translate: 0 2px;
+  filter: brightness(0.92);
+}
+#menu {
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: 3.4rem;
+  padding-bottom: 3.1rem;
+}
+h1 {
+  position: relative;
+  width: 43rem;
+  filter: drop-shadow(0 0.36rem 0 #2a134e65);
+}
+h1 img {
+  display: block;
+  width: 100%;
+  image-rendering: auto;
+}
+h1:before,
+h1:after {
+  content: '';
+  width: 1.75rem;
+  height: 1.75rem;
+  clip-path: polygon(
+    42% 0,
+    58% 0,
+    58% 29%,
+    71% 29%,
+    71% 42%,
+    100% 42%,
+    100% 58%,
+    71% 58%,
+    71% 71%,
+    58% 71%,
+    58% 100%,
+    42% 100%,
+    42% 71%,
+    29% 71%,
+    29% 58%,
+    0 58%,
+    0 42%,
+    29% 42%,
+    29% 29%,
+    42% 29%
+  );
+  background: #fffad5;
+  box-shadow: none;
+  animation: shine 3s steps(4) infinite;
+}
+h1:before {
+  left: -1rem;
+  top: 50%;
+}
+h1:after {
+  right: -0.5rem;
+  top: 4%;
+  animation-delay: -1s;
+}
+@keyframes shine {
+  50% {
+    scale: 0.65;
+    opacity: 0.5;
+  }
+}
+.choices {
+  display: grid;
+  width: 23rem;
+  gap: 0.84rem;
+  filter: drop-shadow(0 0.23rem 0 #1b0c4250);
+}
+.selector {
+  display: flex;
+  align-items: stretch;
+  justify-content: space-between;
+  height: 5.25rem;
+  --base: #251b4c;
+  --light: #372b60;
+  --edge: #ad90e8;
+  --low: #1c153c;
+}
+.selector button {
+  width: 4.15rem;
+  font-size: 1.85rem;
+  color: var(--yellow);
+}
+.selection {
+  display: grid;
+  place-content: center;
+  text-align: center;
+  gap: 0.15rem;
+}
+.caption {
+  font-size: 1.1rem;
+  letter-spacing: 0.13em;
+  color: var(--lav);
+}
+.value {
+  font-size: 2.14rem;
+  gap: 0.51em;
+  justify-content: center;
+}
+#lives {
+  font-size: 1.52rem;
+  gap: 0.16em;
+}
+#lives svg {
+  width: 1em;
+  height: 1em;
+}
+.gold {
+  --edge: #ffe994;
+  --base: #ffc339;
+  --light: #ffdf62;
+  --low: #e87a1d;
+  color: #391935;
+  text-shadow: 0 2px #ffe575;
+}
+#start {
+  height: 5.1rem;
+  font-size: 2.97rem;
+  letter-spacing: 0.055em;
+  text-transform: uppercase;
+  gap: 0.36em;
+}
+#start svg {
+  width: 0.75em;
+  filter: none;
+}
+.pair {
+  gap: 0.65rem;
+}
+.pair button {
+  height: 3.95rem;
+  font-size: 1.6rem;
+  flex: 1;
+}
+.pair button:first-child {
+  flex: 1.3;
+}
+#help {
+  position: fixed;
+  bottom: max(4.5dvh, env(safe-area-inset-bottom));
+  text-shadow:
+    0 2px 0 #190d31,
+    0 0 5px #090321;
+  font-size: clamp(22px, 1.65rem, 38px);
+  min-height: 44px;
+  padding: 0 0.6em;
+}
+#help svg {
+  width: 1.14em;
+}
+dialog {
+  background: transparent;
+  padding: 0;
+  border: none;
+  color: inherit;
+  width: min(420px, 92vw);
+  max-width: 96vw;
+  max-height: 92dvh;
+  overflow: auto;
+}
+dialog::backdrop {
+  background: #100829ac;
+  backdrop-filter: blur(4px);
+}
+.modal {
+  --base: #251c4c;
+  --light: #453375;
+  --edge: #ac91ed;
+  padding: 30px 26px 26px;
+  text-align: center;
+  font-size: 24px;
+}
+h2 {
+  font-size: 1.55em;
+  font-weight: 400;
+  color: var(--yellow);
+  padding-inline: 20px;
+}
+#close {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: 42px;
+  height: 42px;
+}
+#info {
+  margin: 22px 0;
+  line-height: 1.12;
+}
+#info p {
+  margin: 14px 0;
+  color: #e5dcff;
+}
+.row {
+  justify-content: space-between;
+  gap: 8px;
+}
+#info .row {
+  padding-block: 7px;
+  border-bottom: 2px solid #483876;
+}
+.row strong {
+  font-weight: 400;
+  color: var(--yellow);
+}
+#actions {
+  display: grid;
+  gap: 8px;
+}
+#actions button {
+  height: 54px;
+  font-size: 27px;
+}
+#notice {
+  position: fixed;
+  bottom: 2px;
+  left: 50%;
+  translate: -50%;
+  font-size: 19px;
+  background: var(--ink);
+}
+body.inStage #landscape {
+  filter: brightness(0.36);
+}
+.inStage #mascot,
+.inStage #lights,
+.inStage #language {
+  display: none;
+}
+.inStage header {
+  justify-content: end;
+}
+#stage {
+  height: 100%;
+  display: grid;
+  place-items: center;
+  --bar: clamp(48px, 7dvh, 72px);
+  --strip: 0px;
+  --bottom: 0px;
+  padding: max(5px, env(safe-area-inset-top)) 0 max(5px, env(safe-area-inset-bottom));
+  --room: calc(
+    100dvh - var(--bar) - var(--strip) - var(--bottom) - max(5px, env(safe-area-inset-top)) -
+      max(5px, env(safe-area-inset-bottom))
+  );
+}
+/* A run adds a second row with its stretch and powers. */
+#stage:not(.editing):has(#run:not([hidden])) {
+  --strip: clamp(30px, 4.6dvh, 44px);
+}
+.board {
+  width: min(100vw, var(--room) * 0.8);
+  position: relative;
+  background: #161129;
+  box-shadow:
+    0 0 0 4px #141028,
+    0 0 0 6px #65558b,
+    0 0 42px #110c32;
+}
+canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 4 / 5;
+  touch-action: none;
+  image-rendering: pixelated;
+}
+#hud {
+  background: #211a42;
+  font-size: clamp(23px, 3.5dvh, 36px);
+}
+#vitals,
+#run {
+  padding: 0 8px;
+  gap: 10px;
+}
+#vitals {
+  height: var(--bar);
+}
+#health,
+#score {
+  gap: 6px;
+}
+#health svg {
+  width: 25px;
+}
+#score {
+  margin-left: auto;
+  color: var(--yellow);
+  white-space: nowrap;
+}
+#score,
+#score i,
+#pauseGame {
+  flex: none;
+}
+#score i {
+  background: url(assets/monedo.png) 0 0/600% 100%;
+  width: 27px;
+  height: 24px;
+  image-rendering: pixelated;
+}
+#run {
+  height: var(--strip);
+  background: #1a1436;
+  font-size: clamp(18px, 2.8dvh, 26px);
+}
+/* The name of the place wraps to a second line that is cut off when the powers need the room. */
+#tramo {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 0.45em;
+  height: 1.1em;
+  line-height: 1.1;
+  overflow: hidden;
+  white-space: nowrap;
+}
+#tramo span,
+#powers {
+  color: var(--lav);
+}
+#powers {
+  display: flex;
+  gap: 7px;
+  margin: 0 0 0 auto;
+  padding: 0;
+  list-style: none;
+}
+#powers li {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+#powers b {
+  font-weight: 400;
+  color: var(--yellow);
+}
+/* One 20 px icon of poderes.png, by its row. Only whole multiples keep the pixels sharp. */
+.power {
+  display: inline-block;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  background: url(assets/poderes.png) 0 calc(var(--row) * -20px) / 120px;
+  image-rendering: pixelated;
+}
+#info .power {
+  margin-right: 8px;
+  vertical-align: -3px;
+}
+#pauseGame,
+#leave {
+  width: 40px;
+  height: 40px;
+  font-size: 20px;
+}
+#hint {
+  position: absolute;
+  top: calc(var(--bar) + var(--strip) + 12px);
+  left: 50%;
+  transform: translateX(-50%);
+  color: #fff3c9;
+  background: #191034e8;
+  padding: 6px 12px;
+  text-align: center;
+  font-size: clamp(18px, 2.8dvh, 26px);
+  width: max-content;
+  max-width: 96%;
+  white-space: pre-line;
+  pointer-events: none;
+}
+#hint:empty,
+#touch {
+  display: none;
+}
+#touch {
+  height: var(--bottom);
+  align-items: center;
+  gap: 1.5%;
+  padding: 0 2%;
+  touch-action: none;
+}
+#touch button {
+  width: 17.5%;
+  height: 80%;
+  font-size: 32px;
+  touch-action: none;
+}
+#touch img {
+  width: 42px;
+}
+#touch [data-key='dash'] {
+  margin-left: auto;
+}
+#stage.editing {
+  --bar: 54px;
+  --bottom: 108px;
+}
+.editing #hud,
+.editing #touch {
+  display: none;
+}
+#editor {
+  font-size: 24px;
+  padding: 0 6px;
+}
+.editing .board {
+  padding-top: var(--bar);
+}
+#editor > .row:first-child {
+  position: absolute;
+  inset: 0 6px auto;
+  height: var(--bar);
+}
+#try {
+  height: 44px;
+  padding-inline: 14px;
+  font-size: 21px;
+}
+#palette {
+  display: flex;
+  justify-content: space-between;
+  gap: 2px;
+  padding-top: 6px;
+}
+#palette button {
+  --step: 3px;
+  flex: 1;
+  height: 52px;
+  font-size: 22px;
+  min-width: 0;
+}
+#palette [aria-pressed='true'] {
+  --edge: var(--yellow);
+  --base: #6d4590;
+}
+#palette canvas {
+  width: 80%;
+  max-width: 38px;
+  height: auto;
+  pointer-events: none;
+}
+#editor > .row:last-child {
+  height: 50px;
+  font-size: 20px;
+}
+#editor > .row:last-child button {
+  color: var(--yellow);
+  padding: 8px;
+}
+@media (pointer: coarse), (max-width: 760px) {
+  #stage:not(.editing) {
+    --bottom: clamp(76px, 12dvh, 105px);
+  }
+  #touch {
+    display: flex;
+  }
+}
+@media (max-aspect-ratio: 6/5) {
+  :root {
+    font-size: min(1.85vw, 2dvh);
+  }
+  #landscape {
+    background-size: cover;
+  }
+  #mascot {
+    display: none;
+  }
+  .inStage header {
+    display: none;
+  }
+}
+@media (max-aspect-ratio: 4/5) {
+  :root {
+    font-size: min(3.55vw, 1.94dvh);
+    --step: 3px;
+  }
+  #landscape {
+    background-position: 34% center;
+  }
+  #mascot {
+    display: block;
+    width: 5.85rem;
+    bottom: calc(50% + 9.2rem);
+    left: 50%;
+    filter: none;
+  }
+  #menu {
+    gap: 2.5rem;
+    padding: 5.5rem 0 0;
+  }
+  h1 {
+    width: 25.8rem;
+  }
+  h1:before {
+    left: -0.3rem;
+  }
+  h1:after {
+    right: -0.2rem;
+  }
+  .choices {
+    width: 22.3rem;
+    gap: 0.94rem;
+  }
+  .caption {
+    font-size: 1.23rem;
+  }
+  .pair button {
+    font-size: 1.68rem;
+  }
+}
+@media (max-height: 540px) and (orientation: landscape) {
+  :root {
+    --step: 2px;
+    font-size: min(1.35vw, 2.52dvh);
+    --pad: 8px;
+  }
+  #menu {
+    gap: 1.55rem;
+    padding: 0;
+  }
+  #help {
+    left: 10px;
+    bottom: 5px;
+  }
+  .choices {
+    width: 28rem;
+  }
+  .pair button {
+    font-size: 2rem;
+    height: 4.6rem;
+  }
+  .caption {
+    font-size: 1.4rem;
+  }
+  .selector {
+    height: 6rem;
+  }
+  .small {
+    --step: 2px;
+  }
+  #stage:not(.editing) {
+    --bottom: 0px;
+    --bar: 0px;
+  }
+  #stage:not(.editing):has(#run:not([hidden])) {
+    --strip: 0px;
+  }
+  /* The board takes the whole height and the marker stands beside it, above the arrows. */
+  #hud {
+    position: absolute;
+    top: 0;
+    right: calc(100% + 18px);
+    width: min(180px, (100vw - var(--room) * 0.8) / 2 - 24px - max(6px, env(safe-area-inset-left)));
+    display: grid;
+    gap: 6px;
+    padding: 6px 8px 8px;
+    font-size: 23px;
+    box-shadow:
+      0 0 0 4px #141028,
+      0 0 0 6px #65558b;
+  }
+  #vitals,
+  #run {
+    height: auto;
+    padding: 0;
+    flex-wrap: wrap;
+    justify-content: start;
+    gap: 6px 10px;
+    background: none;
+  }
+  #pauseGame {
+    order: -1;
+  }
+  #health {
+    flex: 1;
+    flex-wrap: wrap;
+    gap: 2px;
+  }
+  #health svg {
+    width: 21px;
+  }
+  #score {
+    flex-basis: 100%;
+    margin: 0;
+  }
+  #run {
+    font-size: 20px;
+  }
+  #tramo {
+    display: block;
+    flex-basis: 100%;
+    height: auto;
+    white-space: normal;
+  }
+  #tramo span {
+    display: block;
+  }
+  #powers {
+    display: grid;
+    grid-template-columns: repeat(3, auto);
+    gap: 4px 12px;
+    margin: 0;
+  }
+  #touch {
+    position: fixed;
+    bottom: 12px;
+    left: 0;
+    width: 100%;
+    height: 78px;
+    pointer-events: none;
+  }
+  #touch button {
+    width: 10%;
+    max-width: 78px;
+    pointer-events: all;
+  }
+  /* A third button in the row would cover the board, so the dash sits above the jump. */
+  #touch [data-key='dash'] {
+    position: absolute;
+    right: 2%;
+    bottom: calc(100% + 4px);
+  }
+  #touch [data-key='fire'] {
+    margin-left: auto;
+  }
+  #stage.editing {
+    --bottom: 0px;
+    --bar: 0px;
+  }
+  #editor {
+    position: absolute;
+    left: calc(100% + 14px);
+    top: 0;
+    width: min(22vw, 180px);
+    font-size: 18px;
+    background: var(--ink);
+  }
+  #editor > .row:first-child {
+    position: static;
+    height: auto;
+    flex-wrap: wrap;
+  }
+  #editor > .row:last-child {
+    font-size: 17px;
+    height: auto;
+    flex-wrap: wrap;
+  }
+  #palette {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .editing ~ * {
+    z-index: 3;
+  }
+  body:has(.editing) header {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *:before,
+  *:after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+@media (min-aspect-ratio: 4/5) and (max-aspect-ratio: 6/5) {
+  #menu {
+    gap: 3rem;
+    padding: 6rem 0 0;
+  }
+  #mascot {
+    display: block;
+    width: 6rem;
+    left: 50%;
+    bottom: calc(50% + 10.45rem);
+  }
+}
+@media (max-height: 540px) and (orientation: landscape) {
+  .editing .board {
+    margin-right: 24vw;
+  }
+  #editor {
+    width: 26vw;
+  }
+  #editor > .row:last-child {
+    justify-content: center;
+    gap: 0;
+  }
+  #editor > .row:last-child button {
+    padding: 5px;
+  }
+  /* Facts and actions side by side: a run lists up to a dozen rows and the buttons must stay in view. */
+  dialog {
+    width: min(660px, 92vw);
+  }
+  .modal {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    column-gap: 22px;
+    align-items: start;
+    font-size: 20px;
+    padding: 14px 20px;
+  }
+  h2 {
+    grid-column: 1 / -1;
+  }
+  #actions {
+    position: sticky;
+    top: 8px;
+    margin-block: 8px;
+  }
+  #actions button {
+    height: 40px;
+    font-size: 22px;
+  }
+  #info {
+    margin: 8px 0;
+  }
+  #info .row {
+    padding-block: 3px;
+  }
+}
+@media (max-width: 360px) {
+  #editor > .row:last-child {
+    font-size: 18px;
+    gap: 0;
+  }
+  #editor > .row:last-child button {
+    padding: 3px;
+  }
+  #health {
+    gap: 2px;
+  }
+  #health svg {
+    width: 21px;
+  }
+}
+#editorHelp {
+  color: var(--yellow);
+  padding: 4px 10px;
+  font-size: 26px;
+}
+#editor .row:first-child span {
+  margin-left: auto;
+}
+#editor .row:first-child #try {
+  margin-left: auto;
+}
+@media (orientation: landscape) and (max-height: 540px) {
+  #editor .row:first-child span {
+    display: none;
+  }
+  #editor {
+    max-height: 98dvh;
+    overflow-y: auto;
+  }
+}
+
+#hint.boss {
+  top: calc(var(--bar) + var(--strip) + clamp(24px, 5dvh, 60px));
+}
+#palette canvas {
+  aspect-ratio: 1;
+}
