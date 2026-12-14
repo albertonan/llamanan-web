@@ -29,8 +29,8 @@ export const content = {
       attack: 'drop',
       hitWidth: 0.82,
       height: 1.34,
-      // Moves beyond the basic jump. No route may need them.
-      airJumps: 1,
+      // Moves beyond the basic jump. No route may need them. The wings add the jump in the air.
+      airJumps: 0,
       dash: { speed: 25, time: 0.14, cooldown: 0.8 },
     },
   },
@@ -53,7 +53,7 @@ export const content = {
   powers: {
     alas: { max: 1, row: 0 },
     abanico: { max: 2, row: 1, lean: 0.3 },
-    iman: { max: 3, row: 2, radius: 1.5 },
+    iman: { max: 3, row: 2, radius: 1.5, speed: 20 },
     rayo: { max: 3, row: 3, haste: 0.85 },
     escudo: { max: 2, row: 4 },
     colmillo: { max: 3, row: 5, kills: [20, 15, 12] },

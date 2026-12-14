@@ -504,9 +504,22 @@ export function step(g, input = {}, emit = () => {}, catalog = content) {
   const p = g.player
   for (let i = g.items.length - 1; i >= 0; i--) {
     const item = g.items[i]
-    // The magnet widens the reach for coins on every side.
+    // The magnet does not collect from afar: a coin within its reach flies to the llama, faster than
+    // it runs, and is taken on touching it like any other.
     const pull = item.heart ? 0 : rank(g, 'iman') * (catalog.powers?.iman.radius || 0)
-    if (Math.abs(item.x - p.x) > 0.81 + pull || item.y < p.y - 0.37 - pull || item.y > p.y + 1.65 + pull) continue
+    if (pull && Math.abs(item.x - p.x) <= 0.81 + pull && item.y >= p.y - 0.37 - pull && item.y <= p.y + 1.65 + pull)
+      item.pulled = true
+    if (item.pulled) {
+      const dx = p.x - item.x,
+        dy = p.y + 0.64 - item.y,
+        far = Math.hypot(dx, dy),
+        move = Math.min(far, catalog.powers.iman.speed * dt)
+      if (far > 0) {
+        item.x += (dx / far) * move
+        item.y += (dy / far) * move
+      }
+    }
+    if (Math.abs(item.x - p.x) > 0.81 || item.y < p.y - 0.37 || item.y > p.y + 1.65) continue
     g.items.splice(i, 1)
     if (item.heart) p.hp++
     else g.coins++
