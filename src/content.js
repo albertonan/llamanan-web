@@ -12,7 +12,7 @@ export const content = {
     tower: { rows: tower, chestOffset: 1, spawn: [0.75, 0], background: 'torre', finale },
     // The rows of a run come from the generator. The chest opens with part of the coins.
     run: {
-      goal: 100,
+      goal: 0,
       chestOffset: 1,
       spawn: [0.75, 0],
       background: 'torre',
@@ -49,14 +49,35 @@ export const content = {
     },
     ...extra.enemies,
   },
-  // Ranks add up to max. The row is that of the icon in poderes.png. A run offers two at each stretch.
+  // Powers are bought in the shops of a run. Each rank costs its price times the rank it reaches.
+  // The row is that of the icon in poderes.png.
   powers: {
-    alas: { max: 1, row: 0 },
-    abanico: { max: 2, row: 1, lean: 0.3 },
-    iman: { max: 3, row: 2, radius: 1.5, speed: 20 },
-    rayo: { max: 3, row: 3, haste: 0.85 },
-    escudo: { max: 2, row: 4 },
-    colmillo: { max: 3, row: 5, kills: [20, 15, 12] },
+    alas: { max: 2, row: 0, price: 40 },
+    abanico: { max: 3, row: 1, price: 30, lean: 0.3 },
+    iman: { max: 3, row: 2, price: 10, radius: 1.5, speed: 20 },
+    rayo: { max: 6, row: 3, price: 20, haste: 0.85 },
+    escudo: { max: 4, row: 4, price: 25 },
+    colmillo: { max: 4, row: 5, price: 25, kills: [20, 15, 12, 10] },
+    fuerza: { max: 20, row: 6, price: 30 },
+    codicia: { max: 3, row: 7, price: 20, kills: [3, 2, 1] },
+  },
+  // A shop opens each stretch from the second one, with two offers to choose one from. Standing
+  // still on an offer for a moment buys it. Some offers are pacts, paid in lives, and some are hearts.
+  // A run starts with a few coins, so that its first shop is a choice and not a window.
+  shop: { start: 15, from: 1, hold: 0.6, heart: { price: 15, lives: 2, chance: 0.3 }, pact: { lives: 2, chance: 0.3 } },
+  // What each tower after the first adds, as fractions: enemy health, lives lost per hit, speed of
+  // enemy shots, health of the boss, how hard the grounds are and the prices of the shops. And the
+  // coins the boss leaves. Enemies keep their health in the second tower: it is the steepest step.
+  loops: { health: 0.34, harm: 0.5, speed: 0.1, speedMax: 1.75, boss: 0.5, ground: 0.2, price: 0.25, purse: 40 },
+  // What the floor of each environment does to the llama. speed: run faster on it. slide: seconds
+  // to reach full speed or to stop. burn: seconds it may stand still before the floor hurts.
+  // fall: share of gravity on the way down.
+  grounds: {
+    jardin: {},
+    pasarela: { speed: 1.25 },
+    glaciar: { slide: 0.35 },
+    caldera: { burn: 2.5 },
+    santuario: { fall: 0.45 },
   },
   bosses: {
     boss: { skin: 'boss', health: 10, speed: 2.5, rageAt: 4, jump: 20, interval: 2, attack: 'volley' },

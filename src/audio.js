@@ -7,6 +7,7 @@ export const cues = [
   'ataqueboss',
   'blocked',
   'brinco',
+  'caro',
   'coin',
   'concha',
   'corazon',

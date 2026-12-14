@@ -485,9 +485,9 @@ body.inStage #landscape {
       max(5px, env(safe-area-inset-bottom))
   );
 }
-/* A run adds a second row with its stretch and powers. */
+/* A run adds two lines: its tower and stretch, and its powers. Eight powers need a line of their own. */
 #stage:not(.editing):has(#run:not([hidden])) {
-  --strip: clamp(30px, 4.6dvh, 44px);
+  --strip: clamp(48px, 7.4dvh, 68px);
 }
 .board {
   width: min(100vw, var(--room) * 0.8);
@@ -542,38 +542,42 @@ canvas {
   image-rendering: pixelated;
 }
 #run {
+  display: grid;
+  grid-template: 1fr 1fr / minmax(0, 1fr);
+  gap: 0;
   height: var(--strip);
   background: #1a1436;
   font-size: clamp(18px, 2.8dvh, 26px);
 }
-/* The name of the place wraps to a second line that is cut off when the powers need the room. */
+/* Tower and stretch read as one phrase. The place stands apart at the end of the line. */
 #tramo {
-  flex: 1;
+  display: flex;
+  gap: 0.35em;
   min-width: 0;
   margin: 0;
-  display: flex;
-  flex-wrap: wrap;
-  column-gap: 0.45em;
-  height: 1.1em;
   line-height: 1.1;
-  overflow: hidden;
   white-space: nowrap;
 }
-#tramo span,
+#tramo .place {
+  margin-left: auto;
+}
+#tramo .place,
 #powers {
   color: var(--lav);
 }
+/* Eight icons with their ranks fit the narrowest board: the gaps give way first. */
 #powers {
   display: flex;
-  gap: 7px;
-  margin: 0 0 0 auto;
+  gap: clamp(4px, 1.8vw, 12px);
+  min-width: 0;
+  margin: 0;
   padding: 0;
   list-style: none;
 }
 #powers li {
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: 1px;
 }
 #powers b {
   font-weight: 400;
@@ -829,22 +833,25 @@ canvas {
     margin: 0;
   }
   #run {
+    grid-template-rows: none;
+    gap: 4px;
     font-size: 20px;
   }
   #tramo {
     display: block;
-    flex-basis: 100%;
-    height: auto;
-    white-space: normal;
   }
   #tramo span {
     display: block;
   }
   #powers {
-    display: grid;
-    grid-template-columns: repeat(3, auto);
-    gap: 4px 12px;
-    margin: 0;
+    flex-wrap: wrap;
+    gap: 4px 10px;
+  }
+  /* The lowest screens keep the column clear of the arrows: the board already shows the place. */
+  @media (max-height: 340px) {
+    #tramo .place {
+      display: none;
+    }
   }
   #touch {
     position: fixed;

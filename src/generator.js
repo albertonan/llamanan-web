@@ -209,7 +209,7 @@ function advance(rnd, world, from, rise, widths, style, dir) {
 
 // One tramo: main route, forks, detours and items. Nothing is drawn until every jump holds.
 function layout(rnd, world, t, safe) {
-  const last = t === tramoCount - 1
+  const last = t === world.count - 1
   const rises = range(1, 19).flatMap(() => (safe ? splits[0] : pick(rnd, splits)))
   if (last) rises.splice(-2, 2, 3)
   const main = []
@@ -366,7 +366,7 @@ function place(rnd, world, ledges, foes, levels) {
 // PLAN §3: 12 foes in the first tramo and two more in each of the following. A try that cannot
 // place them all within the rules is undone; only the last one may bend them.
 function populate(rnd, world, t, ledges, foes, relaxed) {
-  const total = 12 + 2 * t
+  const total = 12 + 2 * world.level
   const open = ledges.filter((p) => !p.quiet)
   const placed = []
   const put = (group, types, levels) => {
@@ -389,19 +389,22 @@ function populate(rnd, world, t, ledges, foes, relaxed) {
   while (placed.length) placed.pop()()
 }
 
-function build(seed, { encounters: table = encounters, attempts = 8 } = {}) {
+function build(seed, { encounters: table = encounters, attempts = 8, tramos: count = tramoCount, level = 0, families: names, tables } = {}) {
   const ground = { y: 0, a: 0, b: cols }
   const world = {
     floors: [[ground]],
     links: [],
     foes: [],
     route: [ground],
-    grid: range(1, tramoRows * tramoCount).map(() => Array(cols).fill('.')),
+    count,
+    grid: range(1, tramoRows * count).map(() => Array(cols).fill('.')),
     offers: [],
     tramos: [],
   }
-  for (let t = 0; t < tramoCount; t++) {
+  for (let t = 0; t < count; t++) {
     const from = t * tramoRows
+    // How crowded the stretch is. A later tower starts above the first steps of this scale.
+    world.level = Math.min(tramoCount - 1, t + level)
     let plan
     // A failed tramo is rebuilt from another stream of the seed, then replaced by a staircase.
     for (let n = 0; n <= attempts && !plan; n++) {
@@ -412,7 +415,7 @@ function build(seed, { encounters: table = encounters, attempts = 8 } = {}) {
     if (!plan) throw Error('The safe staircase does not fit')
     const { main, all } = plan
     // Rest area: the last three pairs before the chest. Flyers stay under it and inside the tramo.
-    const rest = t === tramoCount - 1 ? main[32].y : Infinity
+    const rest = t === count - 1 ? main[32].y : Infinity
     world.ceiling = Math.min(from + tramoRows - 1, rest - 2)
     for (const p of all) {
       p.foes = []
@@ -422,12 +425,12 @@ function build(seed, { encounters: table = encounters, attempts = 8 } = {}) {
       if (p.heart !== undefined) world.grid[p.y][p.heart] = '+'
     }
     world.route.push(...main)
-    const row = table ? (Array.isArray(table[0]) ? table[Math.min(t >> 1, table.length - 1)] : table) : []
+    const row = tables ? tables[t] : table ? (Array.isArray(table[0]) ? table[Math.min(t >> 1, table.length - 1)] : table) : []
     const foes = row.filter((f) => f.weight > 0).map(complete)
     let enemies = foes.length ? undefined : 0
     for (let n = 0; enemies === undefined; n++)
       enemies = populate(stream(seed, 2 * (t + 16 * n) + 1), world, t, all, foes, n === 4)
-    world.tramos.push({ index: t, from, to: from + tramoRows, family: families[t >> 1], enemies })
+    world.tramos.push({ index: t, from, to: from + tramoRows, family: names?.[t] ?? families[t >> 1], enemies })
     world.offers.push({ tramo: t, y: main[0].y, x: [main[0].a + 0.5, main[0].b - 0.5] })
   }
   const top = world.route.at(-1)
@@ -439,6 +442,9 @@ function build(seed, { encounters: table = encounters, attempts = 8 } = {}) {
 // options.encounters: false for no foes, a list of { key, grounded, weight } for every tramo, or
 // one list per pair of tramos. An entry may also set shooter and its zone: down, up and side.
 // options.attempts: tries per tramo before the safe staircase.
+// options.tramos: how many stretches the tower has, ten by default. options.level: steps of the
+// scale of enemies to skip. options.families and options.tables: the environment and the list of
+// foes of each stretch, in place of the pairs above.
 export function generate(seed, options) {
   seed >>>= 0
   const { grid, offers, tramos } = build(seed, options)
@@ -451,17 +457,17 @@ export function route(seed, options) {
 }
 
 // Proves a tower from its rows alone. Pass the same encounters given to generate().
-export function check(tower, { encounters: table = encounters } = {}) {
+export function check(tower, { encounters: table = encounters, tables, tramos: count = tramoCount } = {}) {
   const rows = Array.isArray(tower) ? tower : tower.rows
-  const known = new Map((table || []).flat().map((f) => [f.key, complete(f)]))
+  const known = new Map((tables || table || []).flat().map((f) => [f.key, complete(f)]))
   const errors = []
   const floors = [[{ y: 0, a: 0, b: cols, jumps: 0 }]]
   const foes = []
   const found = { o: [], '+': [], C: [] }
   const unknown = new Set()
   let enemies = 0
-  if (rows.length !== tramoRows * tramoCount || rows.some((row) => row.length !== cols))
-    errors.push(`Expected ${tramoRows * tramoCount} rows of ${cols} cells`)
+  if (rows.length !== tramoRows * count || rows.some((row) => row.length !== cols))
+    errors.push(`Expected ${tramoRows * count} rows of ${cols} cells`)
   rows.forEach((row, y) => {
     let start
     for (let col = 0; col <= row.length; col++) {
@@ -496,8 +502,8 @@ export function check(tower, { encounters: table = encounters } = {}) {
   const reachableCoins = found.o.filter(under).length
   if (found.C.length !== 1 || chest[0] !== rows.length - 2) errors.push('Expected one chest in the row before last')
   else if (!top) errors.push('The top ledge cannot be reached with basic jumps')
-  if (coins !== tramoCoins * tramoCount) errors.push(`Expected ${tramoCoins * tramoCount} coins, found ${coins}`)
-  if (reachableCoins < goal) errors.push(`Only ${reachableCoins} coins can be reached`)
+  if (coins !== tramoCoins * count) errors.push(`Expected ${tramoCoins * count} coins, found ${coins}`)
+  if (reachableCoins < (goal * count) / tramoCount) errors.push(`Only ${reachableCoins} coins can be reached`)
   return {
     ok: !errors.length,
     errors,
