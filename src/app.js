@@ -1,4 +1,4 @@
-import { newGame, restore, modes, dt, step, harm } from './game.js'
+import { newGame, restore, modes, dt, step, harm, arms, twist, most } from './game.js'
 import { drawGame, loadImages } from './render.js'
 import { translate, label, fill, t } from './text.js'
 import { enableSound, song, sound } from './audio.js'
@@ -12,6 +12,10 @@ const modal = document.querySelector('dialog')
 const icon = (name) => '<svg aria-hidden="true"><use href="#' + name + '"/></svg>'
 const row = (name, value) => '<div class="row"><span>' + name + '</span><strong>' + value + '</strong></div>'
 const para = (text) => '<p>' + text + '</p>'
+// A list of short notes, each after the icon of what it tells about.
+const notes = (names, texts) => '<ul class="notes">' + names.map((name, i) => '<li>' + badge(name) + '<span>' + texts[i] + '</span></li>').join('') + '</ul>'
+// Measures the lines of a hint before it is written.
+const pen = document.createElement('canvas').getContext('2d')
 // A pair of texts is read by its number: the first one when it is one, the second otherwise.
 const form = (n, forms) => forms[n === 1 ? 0 : 1]
 const count = (n, forms) => n + ' ' + form(n, forms)
@@ -66,7 +70,8 @@ let game,
   onClose,
   frameId,
   dealt,
-  burnt
+  burnt,
+  spared
 const locked = () => data.mode === 'hard' && !data.stats.win
 
 function dialog(title, html, actions, close = () => {}) {
@@ -147,7 +152,12 @@ function controls(back) {
   // The game that the menu starts is a run. The classic tower and test levels keep their coin goal.
   const run = !back || !!game.offers
   let html = para(run ? t.quest : fill(t.objective, { n: game.goal }))
-  if (run) html += para(t.offers) + para(t.pacts) + para(t.grounds)
+  if (run) {
+    const shapes = Object.keys(content.forms).map((name) => '<strong>' + t[name] + '.</strong> ' + t.forms[name] + ' ' + bearing(name).join(' '))
+    const perils = Object.keys(content.twists).map((name) => t.twists[name])
+    html += para(t.offers) + para(t.pacts) + para(t.shapes) + notes(Object.keys(content.forms), shapes)
+    html += para(t.dares) + para(t.hazards) + notes(Object.keys(content.twists), perils) + para(t.grounds)
+  }
   if (touch.matches) html += para(t.touch)
   html += para(t.moves)
   if (!touch.matches || matchMedia('(any-pointer:fine)').matches) {
@@ -193,6 +203,7 @@ function home() {
   game = null
   view('menu')
   updateMenu()
+  refresh()
 }
 function edit() {
   stop()
@@ -215,7 +226,7 @@ function fresh() {
 }
 $('start').onclick = () => {
   if (!saved) return fresh()
-  const info = row(t.difficulty, t[saved.mode]) + towerRow(saved) + stageRow(saved) + row(t.coin, wallet(saved))
+  const info = row(t.difficulty, t[saved.mode]) + towerRow(saved) + stageRow(saved) + perilRow(saved) + row(t.coin, wallet(saved)) + shapeRow(saved)
   dialog(t.saved, info, [
     [t.resume, () => start(saved)],
     [
@@ -232,6 +243,8 @@ function start(state) {
   view('game')
   hintUntil = 0
   dealt = game.offered
+  promised = game.dare?.power
+  soaked = 0
   reach(game)
   if (game.boss) hint(t.boss)
   else if (!game.elapsed)
@@ -258,25 +271,66 @@ function hint(text) {
 }
 // Powers come from the run and its catalog. The classic tower and test levels have neither.
 const owned = (g) => Object.keys(content.powers || {}).filter((name) => g.powers?.[name] > 0)
+// The row in poderes.png of a power, a form of the attack, a twist or the coins of a prize.
+const sprite = (name) => (content.powers[name] || content.forms[name] || content.twists[name] || content.dares).row
 const badge = (name, text) =>
-  '<i class="power" style="--row:' +
-  content.powers[name].row +
-  (text ? '" role="img" aria-label="' + text : '') +
-  '"></i>'
+  '<i class="power" style="--row:' + sprite(name) + (text ? '" role="img" aria-label="' + text : '') + '"></i>'
 // A top rank of two digits is out of reach in practice, so those ranks stand alone, without "of 20".
 const endless = (name) => content.powers[name].max > 9
 const ranked = (name, texts) =>
   fill(texts[+endless(name)], { name: t[name], n: game.powers[name], max: content.powers[name].max })
-// The number in the effect of a power at a rank: enemies per reward from the catalog, drops added,
-// damage of a drop, lives of a heart, or the rank itself for jumps in the air and hits stopped.
-const amount = (name, n) =>
-  content.powers?.[name]?.kills?.[n - 1] ??
-  { abanico: 2 * n, fuerza: 1 + n, corazon: content.shop?.heart.lives }[name] ??
-  n
+// A list in words: "a, b and c".
+const listed = (items) => (items.length < 2 ? items.join('') : items.slice(0, -1).join(', ') + ' ' + t.and + ' ' + items.at(-1))
+// The figures of the attack that a power feeds, and those among them that a form keeps. Without
+// a form it keeps them all. A form leaves idle the powers of which it keeps nothing.
+const feeds = (name) => Object.keys(content.stats || {}).filter((stat) => content.stats[stat].includes(name))
+const kept = (name, shape) => feeds(name).filter((stat) => content.forms?.[shape]?.keeps.includes(stat) ?? true)
+const idle = (name, shape) => feeds(name).length > 0 && !kept(name, shape).length
+const figures = (stats) => listed(stats.map((stat) => t.figures[stat]))
+// What a power loses to the form in use: all its effect, or the figures that the form drops.
+const note = (name, shape = game.form) =>
+  idle(name, shape)
+    ? fill(t.idleWith, { form: t[shape] })
+    : kept(name, shape).length < feeds(name).length
+      ? fill(t.partWith, { form: t[shape], list: figures(kept(name, shape)) })
+      : ''
+// A form in sentences: what it keeps of the attack, the powers it ignores and those it takes
+// a part of. All of it is read from the catalog.
+function bearing(shape) {
+  const powers = Object.keys(content.powers)
+  const lines = [fill(t.keeps, { list: figures(content.forms[shape].keeps) })]
+  const none = powers.filter((name) => idle(name, shape))
+  if (none.length) lines.push(fill(t.ignores, { list: listed(none.map((name) => t[name])) }))
+  for (const name of powers)
+    if (!idle(name, shape) && kept(name, shape).length < feeds(name).length)
+      lines.push(fill(t.partly, { name: t[name], list: figures(kept(name, shape)) }))
+  return lines
+}
+const percent = (share) => Math.round(share * 100)
+// The number in the effect of a power at a rank: drops added, damage of a drop with all that adds
+// to it, share of size or of wait gained, lives of a heart. Enemies per reward come from the
+// catalog, and jumps in the air and hits stopped are the rank itself.
+const amounts = {
+  abanico: (rank) => 2 * rank,
+  fuerza: () => arms(game).damage,
+  gotaza: (rank, def) => percent(def.size * rank),
+  mazo: (rank, def, stat) => (stat === 'rate' ? percent(def.wait ** rank - 1) : arms(game).damage),
+  corazon: () => content.shop.heart.lives,
+}
 function effect(name) {
-  const n = amount(name, game.powers?.[name])
+  const rank = game.powers?.[name]
+  const def = content.powers[name] || {}
   const line = t.effects[name]
-  return fill(typeof line === 'string' ? line : form(n, line), { n })
+  const tell = (text, stat) => {
+    const n = def.kills?.[rank - 1] ?? amounts[name]?.(rank, def, stat) ?? rank
+    // A bigger drop also says how much speed it gives up.
+    return fill(typeof text === 'string' ? text : form(n, text), { n, m: def.slow && percent(1 - def.slow ** rank) })
+  }
+  // A power that feeds several figures tells each in its own line, and under a form those it keeps.
+  const stats = kept(name, game.form).length ? kept(name, game.form) : feeds(name)
+  const lines = typeof line === 'string' || Array.isArray(line) ? [tell(line)] : stats.map((stat) => tell(line[stat], stat))
+  if (idle(name, game.form)) lines.push(note(name) + '.')
+  return lines.join('\n')
 }
 // A tower of a run has as many stretches as shops were planned for it, each in its own place.
 // Runs saved before the places were drawn by the seed had them in pairs.
@@ -290,25 +344,101 @@ const wallet = (g) => (g.offers ? String(g.coins) : g.coins + ' / ' + g.goal)
 // The two offers of the shop of this stretch, from left to right as on the board.
 const wares = () => (game.picks || []).filter((o) => o.tramo === game.tramo).sort((a, b) => a.x - b.x)
 const cash = (o) => count(o.price, o.pay === 'lives' ? t.lives : t.coins)
-// An offer in words: what it gives and what it asks for. Hearts go by the lives they give.
-const sale = (o) =>
-  fill(t.sale, {
-    name: o.power === 'corazon' ? count(content.shop.heart.lives, t.lives) : t[o.power],
-    price: cash(o),
-  })
-// What a stretch opens with: its place and what its floor does, the shield ready again and the shop.
-// The foot of a later tower names the tower too. Until the first purchase it also says how to buy.
-function arrival(recharged) {
-  const lines = [fill(t.reached, { n: game.tramo + 1, max: stages(game), place: place(game) })]
-  if (!game.tramo && game.loop) lines.unshift(t.tower + ' ' + (game.loop + 1))
-  if (t.floors[ground(game)]) lines.push(t.floors[ground(game)])
-  if (recharged) lines.push(t.recharged)
-  const [a, b] = wares()
-  if (b) {
-    lines.push(fill(t.shop, { a: sale(a), b: sale(b) }))
-    if (game.coins === game.earned && !owned(game).length) lines.push(t.howToBuy)
+// A form by its name, with the one it takes the place of.
+const swapped = (power, old) => (old && old !== power ? fill(t.swap, { name: t[power], old: t[old] }) : t[power])
+// What an offer or a prize gives, in words: hearts go by their lives, the bag by its coins and
+// a form by the one it would replace.
+const named = (power, g = game) =>
+  power === 'corazon'
+    ? count(content.shop.heart.lives, t.lives)
+    : power === 'bolsa'
+      ? count(content.dares.purse * (g.loop + 1), t.coins)
+      : swapped(power, content.forms?.[power] && g.form)
+// An offer in words: what it gives and what it asks for.
+const sale = (o) => fill(t.sale, { name: named(o.power), price: cash(o) })
+// The dare in progress with its twist and its prize, or else the twist of the stretch. And the form.
+const perilRow = (g) =>
+  g.dare
+    ? row(t.dare, fill(t.stake, { twist: t[g.dare.twist], prize: named(g.dare.power, g) }))
+    : twist(g)
+      ? row(t.hazard, badge(twist(g)) + t[twist(g)])
+      : ''
+const shapeRow = (g) => (content.forms?.[g.form] ? row(t.shape, badge(g.form) + t[g.form]) : '')
+// The room of a line of the hint on this board, in pixels, with its font ready to measure.
+function span() {
+  const style = getComputedStyle($('hint'))
+  pen.font = style.fontSize + ' ' + style.fontFamily
+  const sides = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight)
+  return ($('canvas').clientWidth * parseFloat(style.maxWidth)) / 100 - sides - 1
+}
+// Lines that a text takes in that room, breaking at its spaces as the page does.
+function tall(text, room) {
+  const gap = pen.measureText(' ').width
+  let rows = 0
+  for (const piece of text.split('\n')) {
+    let used = 0
+    rows++
+    for (const word of piece.split(' ')) {
+      const width = pen.measureText(word).width
+      if (used && used + gap + width > room) {
+        rows++
+        used = width
+      } else used += (used && gap) + width
+    }
   }
-  return lines.join('\n')
+  return rows
+}
+// The lines of a hint in reading order, each with its weight. While the hint is too long for the
+// board the heaviest line gives way. Those of weight one never do. Five lines are the most, as on
+// the narrowest upright board. The board of a low screen on its side is narrower still, with
+// some thirty letters to a line, and there the hint may take six.
+function fit(parts) {
+  const room = span()
+  const most = room < 250 ? 6 : 5
+  const left = parts.filter(([, text]) => text)
+  const whole = () => left.map(([, text]) => text).join('\n')
+  while (tall(whole(), room) > most) {
+    const heavy = Math.max(...left.map(([weight]) => weight))
+    if (heavy < 2) break
+    left.splice(left.findIndex(([weight]) => weight === heavy), 1)
+  }
+  return whole()
+}
+// What the dare taken promised, to tell when its prize turns into coins. And the tides told so far.
+let promised,
+  soaked = 0
+// The prize of a dare, granted in this very step: the hint of the stretch or of the guardian that
+// follows carries it. A power that reached its top on the way, or the form already in use, pays in coins.
+function payout() {
+  if (game.prize?.at !== game.elapsed) return []
+  const { power, instead } = game.prize
+  const turned = power === 'bolsa' && promised && promised !== 'bolsa'
+  if (turned && content.forms?.[promised]) return [fill(t.carried, { name: t[promised], coins: named(power) })]
+  if (turned) return [fill(t.topped, { name: t[promised], coins: named(power) })]
+  if (content.forms?.[power]) return [fill(t.prize, { prize: swapped(power, instead) }), bearing(power).slice(0, 2).join(' ')]
+  return [fill(t.prize, { prize: content.powers[power] ? ranked(power, t.ranked) : named(power) }), content.powers[power] && effect(power)]
+}
+// What a stretch opens with: the prize of the dare left behind, its place and what its floor does,
+// its twist, the shield ready again and the shop or the dare. The foot of a later tower names the
+// tower too. Until the first purchase it also says how to buy, and the first dare how to take it.
+function arrival(recharged) {
+  const [a, b] = wares()
+  const [won, gain] = payout()
+  const floor = t.floors[ground(game)]
+  const where =
+    !game.tramo && game.loop
+      ? fill(t.foot, { tower: game.loop + 1, n: game.tramo + 1, max: stages(game), place: place(game) })
+      : fill(t.reached, { n: game.tramo + 1, max: stages(game), place: place(game) })
+  let offer, how
+  if (b && a.pay === 'reto') {
+    offer = fill(t.challenge, { a: t[a.twist], x: named(a.power), b: t[b.twist], y: named(b.power) })
+    // The first tower brings the first dare of a run.
+    if (!game.loop) how = t.howToDare
+  } else if (b) {
+    offer = fill(t.shop, { a: sale(a), b: sale(b) })
+    if (game.coins === game.earned && !owned(game).length) how = t.howToBuy
+  }
+  return fit([[2, won], [6, gain], [7, where], [5, floor], [3, t.twists[twist(game)]], [8, recharged && t.recharged], [1, offer], [4, how]])
 }
 // The best tower of a run counts like the victories: not in practice.
 function reach(g) {
@@ -325,9 +455,12 @@ function hud() {
   $('health').innerHTML =
     (few ? icon('heart').repeat(hp) : icon('heart') + '×' + hp) +
     (few || shields < 2 ? badge('escudo').repeat(shields) : badge('escudo') + '×' + shields)
+  // At the ceiling of a run the hearts say so: the hearts of the tower stay where they are.
+  const full = hp >= most(game)
+  $('health').setAttribute('data-full', full)
   $('health').setAttribute(
     'aria-label',
-    count(hp, t.lives) + (shields ? ', ' + count(shields, t.shields) : ''),
+    count(hp, t.lives) + (full ? ', ' + t.full : '') + (shields ? ', ' + count(shields, t.shields) : ''),
   )
   $('score').innerHTML = '<i></i>' + wallet(game)
   $('score').setAttribute('aria-label', t.coin + ': ' + wallet(game))
@@ -338,15 +471,29 @@ function strip() {
   if (!game.offers) return
   const tower = t.tower + ' ' + (game.loop + 1)
   const stage = t.stage.toLowerCase() + ' ' + (game.tramo + 1) + ' / ' + stages(game)
+  // The twist of the stretch follows its place. Its name comes first, so that its icon is what
+  // gives way on a narrow board.
+  const peril = twist(game)
+  const mark = peril
+    ? ' <span class="twist" title="' + t.twists[peril] + '"><span>' + t[peril] + '</span>' + badge(peril) + '</span>'
+    : ''
   $('tramo').innerHTML = game.boss
     ? '<span>' + tower + '</span> <span class="place">' + t.guardian + '</span>'
-    : '<span>' + tower + ',</span> <span>' + stage + '</span> <span class="place">' + place(game) + '</span>'
-  const powers = owned(game).map((name) => {
-    const text = ranked(name, t.ranked)
+    : '<span>' + tower + ',</span> <span>' + stage + '</span> <span class="place">' + place(game) + (peril ? ',' : '') + '</span>' + mark
+  // The form of the attack comes first, in a slot of its own and without a rank. A power that the
+  // form ignores is struck through, and its name says why.
+  const slots = []
+  if (content.forms?.[game.form]) {
+    const text = t.shape + ': ' + t[game.form] + '. ' + bearing(game.form)[0]
+    slots.push('<li class="form" title="' + text + '">' + badge(game.form, text) + '</li>')
+  }
+  for (const name of owned(game)) {
+    const lost = note(name)
+    const text = ranked(name, t.ranked) + (lost && '. ' + lost)
     const digit = '<b aria-hidden="true">' + game.powers[name] + '</b>'
-    return '<li title="' + text + '">' + badge(name, text) + digit + '</li>'
-  })
-  $('powers').innerHTML = powers.join('') || '<li>' + t.noPowers + '</li>'
+    slots.push('<li' + (idle(name, game.form) ? ' class="idle"' : '') + ' title="' + text + '">' + badge(name, text) + digit + '</li>')
+  }
+  $('powers').innerHTML = slots.join('') || '<li>' + t.noPowers + '</li>'
 }
 function event(name) {
   sound(name)
@@ -356,22 +503,39 @@ function event(name) {
   }
   const ready = shields
   if (['coin', 'hit', 'corazon', 'escudo', 'poder', 'tramo', 'boss', 'win'].includes(name)) hud()
-  if (name === 'poder' || name === 'tramo' || name === 'boss') strip()
+  if (name === 'poder' || name === 'tramo' || name === 'boss' || name === 'reto') strip()
   if (name === 'boss') playMusic()
+  // The dare of the last stretch pays at the chest, just before the guardian comes in.
+  if (name === 'boss') hint([payout()[0], t.boss].filter(Boolean).join('\n'))
   // The boss turns shots away from the front, the snail while it hides.
-  if (name === 'boss' || (name === 'blocked' && game.boss)) hint(t.boss)
-  else if (name === 'blocked') hint(t.shell)
+  else if (name === 'blocked') hint(game.boss ? t.boss : t.shell)
   // Hot ground burns just before the hit or the shield that pays for it, in the same step.
   if (name === 'quema') {
     burnt = game.elapsed
     hint(t.burn)
   }
-  if (name === 'escudo') hint(burnt === game.elapsed ? t.burn + '\n' + t.absorbed : t.absorbed)
+  if (name === 'escudo') {
+    spared = game.elapsed
+    hint(burnt === game.elapsed ? t.burn + '\n' + t.absorbed : t.absorbed)
+  }
+  // The tide hurts just before it throws the llama upwards. It is told the first two times.
+  if (name === 'marea' && soaked++ < 2) hint(spared === game.elapsed ? t.tide + '\n' + t.absorbed : t.tide)
   if (name === 'tramo') hint(arrival(shields > ready))
+  // A dare taken: its twist, already on this stretch, and the prize that waits at the end of it.
+  if (name === 'reto' && game.dare) {
+    promised = game.dare.power
+    hint(t.accepted + '\n' + t.twists[game.dare.twist] + '\n' + fill(t.reward, { prize: named(promised) }))
+  }
   if (name === 'poder' && game.picked) {
-    const { power } = game.picked
-    const title = content.powers[power] ? ranked(power, t.ranked) : t[power]
-    hint(title + '\n' + effect(power) + '\n' + fill(t.paid, { price: cash(game.picked) }))
+    const { power, instead } = game.picked
+    const paid = fill(t.paid, { price: cash(game.picked) })
+    // A form says what it does, what it keeps and what it ignores, and the form it replaces.
+    if (content.forms?.[power])
+      hint(fit([[1, swapped(power, instead)], [3, t.forms[power]], [2, bearing(power).slice(0, 2).join(' ')], [4, paid]]))
+    else {
+      const title = content.powers[power] ? ranked(power, t.ranked) : t[power]
+      hint(title + '\n' + effect(power) + '\n' + paid)
+    }
   }
   // An offer out of reach says what it asks for and what is missing. A pact never takes the last life.
   if (name === 'caro' && game.denied) {
@@ -392,17 +556,24 @@ function restart(seed) {
 }
 // What a game has done so far. A run that is over has no use for its wallet, only for what it earned.
 function summary(over) {
+  // A power that the form in use ignores, or takes only a part of, says so under its name.
   const powers = owned(game)
-    .map((name) => row(badge(name) + t[name], ranked(name, t.rank)))
+    .map((name) => {
+      const lost = note(name)
+      const mark = idle(name, game.form) ? '<span class="idle">' + badge(name) + '</span>' : badge(name)
+      return row(mark + t[name] + (lost && '<small>' + lost + '</small>'), ranked(name, t.rank))
+    })
     .join('')
   return (
     towerRow(game) +
     stageRow(game) +
+    perilRow(game) +
     (over && game.offers ? '' : row(t.coin, wallet(game))) +
     (game.offers ? row(t.earned, game.earned) : '') +
     row(t.kill, game.kills) +
     row(t.time, Math.floor(game.elapsed / 60) + ':' + String(Math.floor(game.elapsed % 60)).padStart(2, '0')) +
     (game.seed === undefined ? '' : row(t.seed, seedText(game.seed))) +
+    shapeRow(game) +
     (powers || (game.powers ? row(t.powers, t.none) : ''))
   )
 }
@@ -414,6 +585,9 @@ function onward(next) {
   let ahead = fill(t.tougher, { n: next.loop + 1, x: percent(health), y: percent(boss) })
   if (stages(next) > stages(game)) ahead += ' ' + t.longer
   if (harm(next) > harm(game)) ahead += ' ' + fill(t.harsher, { lives: count(harm(next), t.lives) })
+  // Each tower beaten imposes one more twist on a stretch of the next.
+  const perils = next.twists.filter(Boolean).length
+  if (perils) ahead += ' ' + fill(form(perils, t.imposed), { n: perils })
   let html = para(fill(t.purse, { coins: count(game.purse, t.coins), total: next.coins })) + para(ahead)
   if (game.mode === 'practice') html += para(t.training)
   else if (data.stats.win === 1) html += para(t.unlocked)
@@ -611,6 +785,34 @@ window.addEventListener('beforeinstallprompt', (e) => {
 window.addEventListener('appinstalled', () => {
   install = null
 })
+// A new version installs itself in the background and takes over at once. The page reloads to use
+// it when that interrupts nothing: from the menu, or while the page is hidden, with the game saved
+// by the pause that hiding it causes. A game in play and the editor wait until then.
+let outdated = false
+function refresh() {
+  if (!outdated || game?.custom || !$('editor').hidden) return
+  if (document.hidden) {
+    if (game?.status === 'playing') storeGame(game)
+    location.reload()
+  } else if (!game && !modal.open) location.reload()
+}
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('./sw.js', { type: 'module' }).catch(console.warn)
+  let controlled = !!navigator.serviceWorker.controller
+  navigator.serviceWorker
+    .register('./sw.js', { type: 'module' })
+    .then((registration) => {
+      // The browser looks for a new version on each visit. An installed app may stay open for days,
+      // so it also looks when it comes back to the screen and every half hour.
+      const look = () => registration.update().catch(() => {})
+      document.addEventListener('visibilitychange', () => document.hidden || look())
+      setInterval(look, 30 * 60 * 1000)
+    })
+    .catch(console.warn)
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    // The first install takes control of a page that is already up to date. Later changes are new.
+    if (!controlled) return void (controlled = true)
+    outdated = true
+    refresh()
+  })
+  document.addEventListener('visibilitychange', () => document.hidden && refresh())
 }

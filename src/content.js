@@ -60,15 +60,49 @@ export const content = {
     colmillo: { max: 4, row: 5, price: 25, kills: [20, 15, 12, 10] },
     fuerza: { max: 20, row: 6, price: 30 },
     codicia: { max: 3, row: 7, price: 20, kills: [3, 2, 1] },
+    // Two that give and take: a bigger drop that flies slower, a heavier one that takes longer.
+    gotaza: { max: 3, row: 8, price: 25, size: 0.4, slow: 0.88 },
+    mazo: { max: 3, row: 9, price: 30, damage: 2, wait: 1.25 },
   },
+  // The figures of the attack and the powers that add to each. Ranks pile up: damage per drop,
+  // rate of fire, count of drops and size of each.
+  stats: { damage: ['fuerza', 'mazo'], rate: ['rayo', 'mazo'], count: ['abanico'], size: ['gotaza'] },
+  // Shapes of the attack. The llama carries one at most: a new one takes the place of the old.
+  // Each keeps some figures and ignores the ranks bought for the rest.
+  //   estallido  the drop bursts on what it hits, or at the end of its range, and wounds all around
+  //   lanza      the drop flies faster and goes through enemies
+  //   arco       the drop is lobbed: it climbs some four rows and falls
+  forms: {
+    estallido: { row: 10, price: 45, keeps: ['damage', 'size'], wait: 1.5, radius: 1.5, range: 7 },
+    lanza: { row: 11, price: 45, keeps: ['damage', 'rate'], speed: 1.3, pierce: true },
+    arco: { row: 12, price: 45, keeps: ['damage', 'rate', 'count'], speed: 0.45, rise: 16, fall: 32 },
+  },
+  // What a stretch may bring besides its floor.
+  //   marea   a tide climbs from below; it hurts the llama it catches and throws it upwards
+  //   oscuro  only what is near the llama can be seen
+  //   viento  gusts push the llama sideways while it is in the air, one way and then the other
+  //   elite   the enemies of the stretch have twice the health and leave a coin each
+  twists: {
+    marea: { row: 13, speed: 0.8, lead: 10, rest: 2.5, toss: 1.25 },
+    oscuro: { row: 14, sight: 5.5, least: 4 },
+    viento: { row: 15, push: 2.6, calm: 3.5, blow: 2.5, warn: 0.7 },
+    elite: { row: 16, health: 2, coins: 1 },
+  },
+  // A dare takes the place of some shops: two banners, each a twist for the stretch ahead and the
+  // prize for finishing it. Taking one is free and passing by is allowed. The first tower brings
+  // one in a fixed stretch, later ones by chance. The prize is a rank of a power, lives or coins.
+  // row is that of the icon of the coins.
+  dares: { first: 2, chance: 0.35, power: 0.6, purse: 25, row: 17 },
   // A shop opens each stretch from the second one, with two offers to choose one from. Standing
   // still on an offer for a moment buys it. Some offers are pacts, paid in lives, and some are hearts.
-  // A run starts with a few coins, so that its first shop is a choice and not a window.
-  shop: { start: 15, from: 1, hold: 0.6, heart: { price: 15, lives: 2, chance: 0.3 }, pact: { lives: 2, chance: 0.3 } },
+  // A run starts with a few coins, so that its first shop is a choice and not a window. cap is the
+  // most lives a llama of a run may carry, unless its mode starts with more.
+  shop: { start: 15, cap: 12, from: 1, hold: 0.6, heart: { price: 15, lives: 2, chance: 0.3 }, pact: { lives: 2, chance: 0.3 } },
   // What each tower after the first adds, as fractions: enemy health, lives lost per hit, speed of
   // enemy shots, health of the boss, how hard the grounds are and the prices of the shops. And the
   // coins the boss leaves. Enemies keep their health in the second tower: it is the steepest step.
-  loops: { health: 0.34, harm: 0.5, speed: 0.1, speedMax: 1.75, boss: 0.5, ground: 0.2, price: 0.25, purse: 40 },
+  // twist: how much harsher the twists get. A tower also imposes one twist per tower beaten.
+  loops: { health: 0.34, harm: 0.5, speed: 0.1, speedMax: 1.75, boss: 0.5, ground: 0.2, price: 0.25, purse: 40, twist: 0.1 },
   // What the floor of each environment does to the llama. speed: run faster on it. slide: seconds
   // to reach full speed or to stop. burn: seconds it may stand still before the floor hurts.
   // fall: share of gravity on the way down.

@@ -9,6 +9,7 @@
   --cream: #fff8df;
   --lav: #d5c6ff;
   --yellow: #ffda69;
+  --rose: #ff9db0;
   --pad: max(18px, 3vmin);
   --step: 4px;
   font:
@@ -441,7 +442,40 @@ h2 {
   padding-block: 7px;
   border-bottom: 2px solid #483876;
 }
-.row strong {
+#info .row > span {
+  text-align: left;
+}
+#info .row > strong {
+  text-align: right;
+}
+/* What a power loses to the form in use, under its name. */
+#info small {
+  display: block;
+  font-size: 0.8em;
+  color: var(--lav);
+}
+#info .row:has(small) > strong {
+  flex: none;
+}
+/* Short notes of the help, each after the icon of what it tells about. */
+.notes {
+  display: grid;
+  gap: 10px;
+  margin: 14px 0;
+  padding: 0;
+  list-style: none;
+  text-align: left;
+  color: #e5dcff;
+}
+.notes li {
+  display: flex;
+  align-items: start;
+}
+.notes .power {
+  margin-top: 3px;
+}
+.row strong,
+.notes strong {
   font-weight: 400;
   color: var(--yellow);
 }
@@ -489,6 +523,31 @@ body.inStage #landscape {
 #stage:not(.editing):has(#run:not([hidden])) {
   --strip: clamp(48px, 7.4dvh, 68px);
 }
+/* Eight slots fit the narrowest board in one line. From the ninth, on a board that a phone or
+   a low window leaves narrow, the powers take two rows of six and the strip a third line. */
+@media (max-width: 430px), (max-height: 680px) {
+  @media not all and (max-height: 540px) and (orientation: landscape) {
+    #stage:not(.editing):has(#powers li:nth-child(9)) {
+      --strip: clamp(72px, 11.1dvh, 102px);
+    }
+    #run:has(li:nth-child(9)) {
+      grid-template-rows: 1fr 2fr;
+    }
+    #powers:has(li:nth-child(9)) {
+      display: grid;
+      grid-template-columns: repeat(6, max-content);
+      align-content: space-evenly;
+      row-gap: 0;
+    }
+  }
+}
+/* A wider board holds the eleven slots in one line. There its width may come from the height of
+   the window, so the gaps follow the board and not the window. */
+@media (min-width: 430.02px) and (min-height: 680.02px) {
+  #powers:has(li:nth-child(9)) {
+    gap: clamp(4px, (min(100vw, var(--room) * 0.8) - 386px) / 10, 12px);
+  }
+}
 .board {
   width: min(100vw, var(--room) * 0.8);
   position: relative;
@@ -525,6 +584,10 @@ canvas {
 #health svg {
   width: 25px;
 }
+/* Lives at the ceiling of a run: the count turns gold. */
+#health[data-full="true"] {
+  color: var(--yellow);
+}
 #score {
   margin-left: auto;
   color: var(--yellow);
@@ -552,11 +615,15 @@ canvas {
 /* Tower and stretch read as one phrase. The place stands apart at the end of the line. */
 #tramo {
   display: flex;
+  align-items: center;
   gap: 0.35em;
   min-width: 0;
   margin: 0;
   line-height: 1.1;
   white-space: nowrap;
+}
+#tramo > span {
+  flex: none;
 }
 #tramo .place {
   margin-left: auto;
@@ -564,6 +631,28 @@ canvas {
 #tramo .place,
 #powers {
   color: var(--lav);
+}
+/* The twist of the stretch closes the line, after its place. On a board too narrow for the line
+   its icon gives way first: it wraps out of sight and the name stays whole. Only then is the
+   place cut short, which the board shows anyway. */
+#tramo .twist {
+  flex: 0 1000 auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 3px;
+  min-width: min-content;
+  /* One line tall, as the place beside it: what wraps is out of sight. */
+  height: 20px;
+  height: 1lh;
+  overflow: hidden;
+  color: var(--rose);
+}
+#tramo:has(.twist) .place {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 /* Eight icons with their ranks fit the narrowest board: the gaps give way first. */
 #powers {
@@ -583,6 +672,32 @@ canvas {
   font-weight: 400;
   color: var(--yellow);
 }
+/* The form of the attack sits first, in a slot of its own and without a rank. */
+#powers .form {
+  margin-inline: 2px;
+}
+#powers .form .power {
+  background-color: #2b2157;
+  box-shadow: 0 0 0 2px #9884d4;
+}
+/* A power that the form in use ignores: dimmed and struck through, and its name says why. */
+.idle {
+  position: relative;
+}
+.idle .power {
+  opacity: 0.45;
+}
+#powers .idle b {
+  color: #a99bd6;
+}
+.idle:after {
+  content: '';
+  position: absolute;
+  inset: calc(50% - 1px) 0 auto;
+  height: 2px;
+  background: var(--cream);
+  box-shadow: 0 1px 0 var(--ink);
+}
 /* One 20 px icon of poderes.png, by its row. Only whole multiples keep the pixels sharp. */
 .power {
   display: inline-block;
@@ -595,6 +710,12 @@ canvas {
 #info .power {
   margin-right: 8px;
   vertical-align: -3px;
+}
+#info .idle {
+  display: inline-block;
+}
+#info .idle:after {
+  right: 8px;
 }
 #pauseGame,
 #leave {
@@ -837,17 +958,34 @@ canvas {
     gap: 4px;
     font-size: 20px;
   }
+  /* Ten powers and a form need the whole column. Where the llama is goes to the other side of
+     the board, in a box like this one under the buttons of the header. */
   #tramo {
+    position: absolute;
+    top: 61px;
+    left: calc(100% + 36px + var(--room) * 0.8);
+    width: min(100%, (100vw - var(--room) * 0.8) / 2 - 24px - max(6px, env(safe-area-inset-right)));
+    display: block;
+    padding: 6px 8px 8px;
+    background: #211a42;
+    box-shadow:
+      0 0 0 4px #141028,
+      0 0 0 6px #65558b;
+  }
+  #tramo > span {
     display: block;
   }
-  #tramo span {
-    display: block;
+  #tramo .twist {
+    flex-wrap: nowrap;
+    gap: 6px;
+    height: auto;
+    margin-top: 2px;
   }
   #powers {
     flex-wrap: wrap;
     gap: 4px 10px;
   }
-  /* The lowest screens keep the column clear of the arrows: the board already shows the place. */
+  /* The lowest screens keep that box clear of the dash button: the board already shows the place. */
   @media (max-height: 340px) {
     #tramo .place {
       display: none;

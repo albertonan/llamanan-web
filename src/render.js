@@ -1,5 +1,6 @@
 import { prepareBackdrop, drawBackdrop } from './parallax.js'
 import { content, clipFrame, clipSheet, textures, tileStyle } from './content.js'
+import { most, sight, wind } from './game.js'
 
 const images = {}
 const backdrops = {}
@@ -57,6 +58,18 @@ function sparkle(ctx, x, y, color) {
   ctx.fillRect(x, y - 2, 1, 5)
   ctx.fillStyle = '#fffbea'
   ctx.fillRect(x, y, 1, 1)
+}
+
+// Row in poderes.png of the icon of a power, a form of the attack, a twist or the prize in coins.
+const iconRow = (name, catalog) =>
+  catalog.powers?.[name]?.row ??
+  catalog.forms?.[name]?.row ??
+  catalog.twists?.[name]?.row ??
+  (name === 'bolsa' ? catalog.dares?.row : undefined)
+function icon(ctx, name, x, y, t, catalog) {
+  const row = iconRow(name, catalog)
+  if (row === undefined) sprite(ctx, 'corazon', x - 8, y - 9)
+  else sprite(ctx, 'poderes', x - 10, y - 12, 6, images.poderes.height / 20, Math.floor(t * 7) % 6, row)
 }
 
 // Digits of three by five pixels, one row of bits per line, for the prices on the board.
@@ -165,7 +178,6 @@ export function drawGame(ctx, g, catalog = content) {
   }
   // Offers of a shop bob in place. The two of a shop are one choice: a dotted line joins them, and
   // the one not being bought fades while the llama stands on the other.
-  const rows = images.poderes ? images.poderes.height / 20 : 1
   for (const pick of g.picks || []) {
     const x = sx(pick.x),
       y = sy(pick.y) + Math.round(Math.sin(t * 3 + pick.x) * 2)
@@ -188,10 +200,21 @@ export function drawGame(ctx, g, catalog = content) {
       }
     }
     const fading = rival?.hold > 0 ? rival.hold / catalog.shop.hold : 0
-    ctx.globalAlpha = fading ? (Math.floor(t * 12) % 2 ? 0.25 : 1 - 0.6 * fading) : 1
-    const power = catalog.powers?.[pick.power]
-    if (power) sprite(ctx, 'poderes', x - 10, y - 12, 6, rows, Math.floor(t * 7) % 6, power.row)
-    else sprite(ctx, 'corazon', x - 8, y - 9)
+    // A heart that a llama with full lives cannot buy stays dim.
+    const full = pick.power === 'corazon' && pick.pay === 'coins' && p.hp >= most(g, catalog)
+    ctx.globalAlpha = fading ? (Math.floor(t * 12) % 2 ? 0.25 : 1 - 0.6 * fading) : full ? 0.4 : 1
+    if (pick.pay === 'reto') {
+      // A dare hangs as a pennant with its twist on it. The prize goes on the plate above.
+      ctx.fillStyle = '#170f2d'
+      ctx.fillRect(x - 13, y - 15, 26, 24)
+      for (let i = 0; i < 7; i++) ctx.fillRect(x - 13 + 2 * i, y + 9 + i, 26 - 4 * i, 1)
+      ctx.fillStyle = '#93244d'
+      ctx.fillRect(x - 12, y - 14, 24, 22)
+      for (let i = 0; i < 6; i++) ctx.fillRect(x - 12 + 2 * i, y + 8 + i, 24 - 4 * i, 1)
+      ctx.fillStyle = '#ffd143'
+      ctx.fillRect(x - 12, y - 14, 24, 2)
+      icon(ctx, pick.twist, x, y, t, catalog)
+    } else icon(ctx, pick.power, x, y, t, catalog)
     ctx.globalAlpha = 1
     if (!fading && (t * 2 + pick.x) % 1 < 0.3) sparkle(ctx, x + 9, y - 13, '#c3f5ff')
   }
@@ -244,6 +267,17 @@ export function drawGame(ctx, g, catalog = content) {
     const [action, time] = pose(e, e.aim ? 'attack' : 'run', e.aim ? def.windup - e.aim : t, t, skin)
     actor(ctx, skin, e, action, time, x, y)
     if (e.aim > 0 && e.aim < 0.2) sparkle(ctx, x + e.facing * 8, y - 22, '#ff9733')
+    if (e.elite) {
+      // A small crown over the tougher enemies of a stretch.
+      const top = y - Math.round(def.height * tileHeight) - 8 + Math.round(Math.sin(t * 4 + e.x))
+      ctx.fillStyle = '#170f2d'
+      ctx.fillRect(x - 5, top - 1, 11, 7)
+      ctx.fillStyle = '#ffd143'
+      ctx.fillRect(x - 4, top + 2, 9, 3)
+      for (const i of [-4, 0, 4]) ctx.fillRect(x + i, top, 1, 2)
+      ctx.fillStyle = '#da2b51'
+      ctx.fillRect(x, top + 3, 1, 1)
+    }
   }
   if (b) {
     const def = catalog.bosses[b.type]
@@ -281,13 +315,109 @@ export function drawGame(ctx, g, catalog = content) {
     if (p.shield > 0) sprite(ctx, 'aura', x, sy(p.y) - 46, 6, 2, Math.floor(t * 9) % 6, 0)
     else sprite(ctx, 'aura', x, sy(p.y) - 46, 6, 2, Math.min(5, Math.floor((t - p.broke) * 12)), 1)
   }
+  // The prize of a dare just won circles the llama.
+  const won = g.prize && t - g.prize.at
+  if (won >= 0 && won < 0.7) {
+    const r = 6 + Math.round(won * 34)
+    for (let i = 0; i < 8; i++) {
+      const a = (i * Math.PI) / 4 - won * 5
+      sparkle(ctx, sx(p.x) + Math.round(Math.cos(a) * r), sy(p.y) - 18 + Math.round(Math.sin(a) * r), i % 2 ? '#ffd143' : '#fff693')
+    }
+  }
+  // The tide of a stretch covers what it has reached. Its surface rolls and its crest is pale.
+  if (g.tide) {
+    const top = sy(g.tide.y)
+    if (top < height + 4) {
+      for (let x = 0; x < width; x += 2) {
+        const wave = Math.round(Math.sin((x + offset) / 9 + t * 3) * 2 + Math.sin((x + offset) / 4 - t * 5))
+        ctx.fillStyle = '#c3f5ff'
+        ctx.fillRect(x, top + wave - 2, 2, 1)
+        ctx.fillStyle = '#19aada'
+        ctx.fillRect(x, top + wave - 1, 2, 3)
+        ctx.fillStyle = '#2767b2'
+        ctx.fillRect(x, top + wave + 2, 2, 5 - wave)
+      }
+      ctx.globalAlpha = 0.9
+      ctx.fillStyle = '#274385'
+      ctx.fillRect(0, top + 7, width, Math.max(0, height - top - 7))
+      ctx.globalAlpha = 1
+      ctx.fillStyle = '#70dcff'
+      for (let i = 0; i < 9; i++) {
+        const up = (t * (9 + (i % 4) * 3) + i * 37) % 60
+        const y = top + 66 - Math.round(up)
+        if (y > top + 8 && y < height) ctx.fillRect((i * 61 + Math.round(Math.sin(t * 2 + i) * 3) + 400 - (offset % width)) % width, y, 1 + (i % 2), 1 + (i % 2))
+      }
+    }
+  }
+  // A gust shows as streaks that cross the screen, and as a few faint ones just before it starts.
+  const air = wind(g, catalog)
+  if (air.dir || air.soon) {
+    const dir = air.dir || air.next
+    ctx.fillStyle = '#e4edff'
+    ctx.globalAlpha = air.dir ? 0.75 : Math.floor(t * 10) % 2 ? 0.5 : 0.15
+    for (let i = 0; i < (air.dir ? 14 : 6); i++) {
+      const length = 10 + ((i * 7) % 18)
+      const travel = (t * (190 + (i % 5) * 40) + i * 83) % (width + 40)
+      const x = dir > 0 ? travel - 40 : width - travel
+      ctx.fillRect(Math.round(x), (i * 53 + 17) % height, length, 1)
+    }
+    ctx.globalAlpha = 1
+  }
+  // In the dark only what is near the llama shows: a clear disc, a dim ring and night beyond.
+  const far = sight(g, catalog)
+  if (far !== Infinity) {
+    const cx = sx(p.x),
+      cy = sy(p.y) - 18
+    ctx.fillStyle = '#170f2d'
+    for (const [reach, alpha] of [[far * tileWidth, 0.72], [far * tileWidth * 0.72, 0.6]]) {
+      ctx.globalAlpha = alpha
+      for (let y = 0; y < height; y += 2) {
+        const dy = y + 1 - cy
+        const half = Math.abs(dy) < reach ? Math.round(Math.sqrt(reach * reach - dy * dy) / 2) * 2 : 0
+        if (!half) ctx.fillRect(0, y, width, 2)
+        else {
+          ctx.fillRect(0, y, Math.max(0, cx - half), 2)
+          ctx.fillRect(cx + half, y, Math.max(0, width - cx - half), 2)
+        }
+      }
+    }
+    ctx.globalAlpha = 1
+  }
+  // A burst opens as a ring of sparks that cools from pale to orange.
+  for (const blast of g.blasts || []) {
+    const age = t - blast.at
+    if (age < 0 || age >= 0.3) continue
+    const grow = 0.35 + (0.65 * age) / 0.3
+    const dots = Math.max(10, Math.round(blast.r * 9))
+    ctx.fillStyle = age < 0.1 ? '#fffbea' : age < 0.2 ? '#ffd143' : '#ff9733'
+    for (let i = 0; i < dots; i++) {
+      const a = (i * 2 * Math.PI) / dots + age * 3
+      ctx.fillRect(sx(blast.x) + Math.round(Math.cos(a) * blast.r * tileWidth * grow) - 1, sy(blast.y) + Math.round(Math.sin(a) * blast.r * tileHeight * grow) - 1, 2, 2)
+    }
+    if (age < 0.12) sparkle(ctx, sx(blast.x), sy(blast.y), '#fff693')
+  }
   // Price tags go over the llama, so that they read while it stands on the offer to buy it.
   for (const pick of g.picks || []) {
     const x = sx(pick.x),
       y = sy(pick.y)
     if (y < -12 || y > 350) continue
     const lives = pick.pay === 'lives'
-    tag(ctx, x, y - 24, pick.price, lives, lives ? p.hp > pick.price : g.coins >= pick.price)
+    if (pick.pay === 'reto') {
+      // The plate of a dare shows its prize under a small arrow that points at it.
+      const top = y - 44 + Math.round(Math.sin(t * 3 + pick.x) * 2)
+      ctx.fillStyle = '#170f2d'
+      ctx.fillRect(x - 13, top, 26, 25)
+      ctx.fillStyle = '#ffd143'
+      ctx.fillRect(x - 13, top, 26, 1)
+      ctx.fillRect(x - 13, top + 24, 26, 1)
+      ctx.fillRect(x - 13, top, 1, 25)
+      ctx.fillRect(x + 12, top, 1, 25)
+      for (let i = 0; i < 3; i++) ctx.fillRect(x - 2 + i, top + 25 + i, 5 - 2 * i, 1)
+      icon(ctx, pick.power, x, top + 14, t, catalog)
+    } else {
+      const full = pick.power === 'corazon' && !lives && p.hp >= most(g, catalog)
+      tag(ctx, x, y - 24, pick.price, lives, !full && (lives ? p.hp > pick.price : g.coins >= pick.price))
+    }
     if (pick.hold > 0) {
       const done = Math.min(1, pick.hold / catalog.shop.hold)
       ctx.fillStyle = '#170f2d'
@@ -305,6 +435,15 @@ export function drawGame(ctx, g, catalog = content) {
     ctx.save()
     ctx.translate(sx(shot.x), sy(shot.y))
     if (shot.vx < 0) ctx.scale(-1, 1)
+    if (!shot.enemy) {
+      // The drop of the llama shows its size and its form: a lob leans along its curve, a lance
+      // is long and thin, and a burst carries a spark.
+      const form = catalog.forms?.[shot.form]
+      if (form?.fall) ctx.rotate(-Math.atan2((shot.vy || 0) * tileHeight, Math.abs(shot.vx) * tileWidth))
+      if (form?.pierce) ctx.scale(1.8, 0.7)
+      if (form?.radius && Math.floor(t * 16) % 2) sparkle(ctx, -9, 0, '#ff9733')
+      if (shot.size > 1) ctx.scale(shot.size, shot.size)
+    }
     ctx.drawImage(img, w * (Math.floor(t * (attack.fps || 12)) % n), 0, w, img.height, -Math.floor(w / 2), -Math.floor(img.height / 2), w, img.height)
     ctx.restore()
   }

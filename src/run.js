@@ -35,11 +35,22 @@ export function plan(seed, loop = 0) {
     const invited = guests.map((foe) => [rnd(), foe]).sort((a, b) => a[0] - b[0]).slice(0, loop)
     return [...own, ...invited.map(([, foe]) => foe)]
   })
-  return { tramos, level: 2 * loop, families: names, tables }
+  // Each tower beaten imposes one more twist on a stretch of the next, drawn after everything
+  // else so that the towers themselves stay as they were.
+  const kinds = Object.keys(content.twists)
+  const twists = Array(tramos).fill(null)
+  for (let left = Math.min(loop, tramos - 1); left > 0; ) {
+    const tramo = Math.floor(rnd() * tramos)
+    if (twists[tramo]) continue
+    twists[tramo] = kinds[Math.floor(rnd() * kinds.length)]
+    left--
+  }
+  return { tramos, level: 2 * loop, families: names, tables, twists }
 }
 
 export function newRun(mode, seed = newSeed(), catalog = content, loop = 0) {
-  const g = newGame(mode, 'run', 'llama', catalog, { ...generate(tower(seed, loop), plan(seed, loop)), seed, loop })
+  const { twists, ...shape } = plan(seed, loop)
+  const g = newGame(mode, 'run', 'llama', catalog, { ...generate(tower(seed, loop), shape), seed, loop, twists })
   // A few coins to start with, so that the first shop of a run is already a choice.
   if (!loop) g.coins = catalog.shop.start || 0
   return g
@@ -51,7 +62,7 @@ export function nextRun(g, catalog = content) {
   const next = newRun(g.mode, g.seed, catalog, g.loop + 1)
   const { coins, earned, kills, elapsed } = g
   Object.assign(next, { coins, earned, kills, elapsed, powers: { ...g.powers } })
-  for (const key of ['fangs', 'greed']) if (g[key]) next[key] = g[key]
+  for (const key of ['fangs', 'greed', 'form']) if (g[key]) next[key] = g[key]
   Object.assign(next.player, { hp: g.player.hp, shield: g.powers.escudo || 0 })
   return next
 }

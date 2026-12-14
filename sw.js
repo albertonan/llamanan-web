@@ -1,7 +1,7 @@
 import { textures } from './src/content.js'
 
 const prefix = 'llamanan-' + self.registration.scope + '-'
-const version = prefix + '10'
+const version = prefix + '11'
 const files = [
   './',
   './index.html',
@@ -21,12 +21,16 @@ const files = [
     'danoboss',
     'dash',
     'escudo',
+    'estallido',
     'fondo',
     'gota',
     'hit',
+    'marea',
     'musicaboss',
     'picado',
     'poder',
+    'premio',
+    'reto',
     'salto',
     'saltoboss',
     'tramo',
@@ -36,11 +40,14 @@ const files = [
   './assets/jersey.woff2',
 ]
 
+// A new version does not wait for every open page to close: once its files are cached it takes
+// over, and the page reloads when that interrupts nothing (see app.js).
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches
       .open(version)
-      .then((cache) => cache.addAll(files.map((path) => new Request(path, { cache: 'reload' })))),
+      .then((cache) => cache.addAll(files.map((path) => new Request(path, { cache: 'reload' }))))
+      .then(() => self.skipWaiting()),
   )
 })
 self.addEventListener('activate', (event) => {
