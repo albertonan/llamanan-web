@@ -171,7 +171,7 @@ $('stats').onclick = diary
 function controls(back) {
   let html = row(t.move, '← → / A D') + row(t.jump, t.keys) + row(t.attack, 'X / F') +
     row(t.aim, t.aimKeys) + row(t.pause, 'Esc / P') + row(t.gamepad, t.gamepadKeys)
-  if (touch.matches) html = row(t.move, t.moveStick) + row(t.jump, icon('up')) + row(t.attack, t.aimStick) + html
+  if (touch.matches) html = row(t.move, t.moveStick) + row(t.jump, t.jumpStick) + row(t.attack, t.aimStick) + html
   html += para(t.chooseKeys) + (touch.matches ? para(t.guideTouch) : '') + para(t.guideGame)
   const actions = [[back ? t.pause : t.menu, back]]
   if (!back && install)
@@ -690,7 +690,7 @@ const pressed = new Map()
 const input = { assist: true }
 const tapped = new Set()
 const aimKeys = { west: [-1, 0], east: [1, 0], north: [0, 1], south: [0, -1] }
-const sticks = { move: 0, firing: false, aimX: 0, aimY: 0 }
+const sticks = { move: 0, up: false, firing: false, aimX: 0, aimY: 0 }
 const loom = $('loom')
 function choose() {
   stop()
@@ -746,7 +746,7 @@ function stop() {
   pressed.clear()
   tapped.clear()
   input.jump = input.dash = input.fire = false
-  Object.assign(sticks, { move: 0, firing: false, aimX: 0, aimY: 0 })
+  Object.assign(sticks, { move: 0, up: false, firing: false, aimX: 0, aimY: 0 })
   document.querySelectorAll('.stick i').forEach((knob) => (knob.style.translate = ''))
   document.querySelectorAll('.pressed').forEach((el) => el.classList.remove('pressed'))
 }
@@ -918,7 +918,18 @@ function stick(el, moved, released) {
   }
   el.oncontextmenu = (e) => e.preventDefault()
 }
-stick($('moveStick'), (dx) => (sticks.move = dx), () => (sticks.move = 0))
+// Pushing the left stick up jumps, once each time it goes up: let it down a little and push again
+// for a jump in the air.
+stick(
+  $('moveStick'),
+  (dx, dy) => {
+    sticks.move = dx
+    if (dy > 0.55 && !sticks.up) input.jump = true
+    if (dy > 0.55) sticks.up = true
+    else if (dy < 0.3) sticks.up = false
+  },
+  () => Object.assign(sticks, { move: 0, up: false }),
+)
 stick(
   $('aimStick'),
   (dx, dy) => {
