@@ -2,6 +2,7 @@
 // painted on an integer grid. Only the visible storeys are held in memory.
 import { random } from './generator.js'
 import { chapter } from './story.js'
+import { air, aurora, horizon } from './landmarks.js'
 
 const W = 672, H = 320, centre = W / 2
 const night = ['#131a24','#1c2533','#263346','#303e55','#3e4e68','#4b5c79','#596783','#6f7ea7','#deb08b','#f1c58b','#f4d7a4']
@@ -376,6 +377,13 @@ export function vista(ctx,g) {
     const x=(i*79+seed)%W, y=(i*61+seed)%410-skyY
     if(y>=0 && Math.sin(t*2+i)>.75) star(c,x,y,'#94a0b7',1)
   }
+  // Each land has its own horizon: the tree of the garden, the volcano, the ice under the aurora,
+  // the belltowers, the candles of the sanctuary, the loom, the endless stair.
+  const story = g.offers ? chapter(g.seed, g.loop) : null
+  const here = g.grounds[g.tramo] ?? g.grounds[0]
+  const mark = story && !story.family ? story.key : here
+  if (here === 'glaciar' && !g.boss) aurora(c, g.elapsed, lift)
+  horizon(c, mark, lift, dx, dy)
   if(lift<.45) c.drawImage(layer('valley'+seed,H,p=>valley(p,seed)),Math.round(-dx*.5),Math.round(lift*510+dy*.5))
   if (lift > .55) {
     const tick = t % 8
@@ -414,11 +422,13 @@ export function vista(ctx,g) {
       for(let j=0;j<6;j++) box(c,p[3],x-9,j*60+9,19,3)
     }
   }
+  air(c, story?.key === 'telar' || story?.key === 'infinita' ? story.key : here, g.elapsed, seed % 1000)
   // Each chapter of the story lends the sky its own light: the glow of the forge, the cold of the
   // ice, the brass of the bells, the black of the sanctuary and the dawn over the loom.
   const tint = g.offers ? chapter(g.seed, g.loop).tint : null
   if (tint) {
-    c.globalAlpha = .2
+    // The Endless Tower reddens as it rises.
+    c.globalAlpha = story.key === 'infinita' ? .38 : .2
     box(c,tint,0,0,W,H)
     c.globalAlpha = 1
   }

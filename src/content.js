@@ -137,6 +137,16 @@ export const content = {
     viento: { row: 24, push: 2.6, calm: 3.5, blow: 2.5, warn: 0.7 },
     elite: { row: 25, health: 2, coins: 1 },
   },
+  // The event of each land: every so many seconds, after a warning, it happens for a while.
+  // erupcion: embers rain around the llama. ventisca: gusts push it in the air. apagon: it sees
+  // little. campanada: the bell stuns the enemies on screen. polen: coins fall around it.
+  omens: {
+    caldera: { kind: 'erupcion', every: 24, warn: 1.6, last: 2.5, embers: 5, speed: 9 },
+    glaciar: { kind: 'ventisca', every: 26, warn: 1.5, last: 3, push: 1.5 },
+    santuario: { kind: 'apagon', every: 22, warn: 1, last: 3.5, sight: 3.5 },
+    pasarela: { kind: 'campanada', every: 18, warn: 1.2, last: 1.5, stun: 1.8 },
+    jardin: { kind: 'polen', every: 24, warn: 1, last: 2, coins: 3 },
+  },
   // A dare opens some stretches: two banners, each a twist for the stretch ahead and the
   // prize for finishing it. Taking one is free and passing by is allowed. The first tower brings
   // one in a fixed stretch, later ones by chance. The prize is a rank of a power, lives or coins.
@@ -151,7 +161,9 @@ export const content = {
   // twist: how much harsher the twists get. A tower also imposes one twist per tower beaten.
   // first: a new guardian that the tale puts on the first tower keeps this share of its health,
   // and waits calm times as long between attacks.
-  loops: { first: { health: 0.5, calm: 1.6 }, health: 0.5, harm: 0.5, speed: 0.1, speedMax: 1.75, boss: 0.5, ground: 0.2, price: 0.25, purse: 40, twist: 0.1 },
+  // endless: from the tower of this index on, the Endless Tower multiplies the health of enemies and
+  // guardians, and the speed of enemy shots, by these figures once per floor.
+  loops: { endless: { from: 6, health: 1.2, speed: 1.06 }, first: { health: 0.5, calm: 1.6 }, health: 0.5, harm: 0.5, speed: 0.1, speedMax: 1.75, boss: 0.5, ground: 0.2, price: 0.25, purse: 40, twist: 0.1 },
   // What some enemy shots leave on the llama for a while. poison takes harm lives every few
   // seconds; slow and rush change its running speed; heavy shortens its jumps; drift makes them
   // floaty and slow (weight: share of gravity). sticky: an ember that sticks and blows up.

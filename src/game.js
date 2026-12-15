@@ -15,6 +15,13 @@ const hook = (def, name) => def[name] ?? brains[def.brain]?.[name] ?? guardians[
 const rank = (g, name) => g.powers?.[name] || 0
 // Towers finished before this one. Each makes the next harder.
 const cycle = (g) => g.loop || 0
+// The Endless Tower, past the six towers of the tale, compounds its harshness floor after floor.
+// 1 inside the tale; base ** floor above it.
+const steep = (g, catalog, key) => {
+  const e = catalog.loops?.endless
+  const n = e ? Math.max(0, cycle(g) - e.from + 1) : 0
+  return n ? e[key] ** n : 1
+}
 // Coins that the next rank of a power costs, or the hearts of the shop.
 export function cost(g, power, catalog = content) {
   const def = catalog.powers[power]
@@ -72,7 +79,8 @@ function terrain(g, catalog) {
 }
 // Later towers make their grounds harsher.
 const harsh = (g, catalog) => 1 + cycle(g) * (catalog.loops?.ground || 0)
-const quick = (g, catalog) => Math.min(catalog.loops?.speedMax || 1, 1 + cycle(g) * (catalog.loops?.speed || 0))
+const quick = (g, catalog) =>
+  Math.min((catalog.loops?.speedMax || 1) * steep(g, catalog, 'speed'), (1 + cycle(g) * (catalog.loops?.speed || 0)) * steep(g, catalog, 'speed'))
 // And their twists fiercer.
 const fierce = (g, catalog) => 1 + cycle(g) * (catalog.loops?.twist || 0)
 // The stretch of a run at a height.
@@ -144,10 +152,47 @@ export function twist(g, catalog = content) {
   const name = g.twists[zone(g, g.player.y)]
   return catalog.twists?.[name] ? name : null
 }
+// The event of the land underfoot: its kind, and whether it is about to happen ('warn') or
+// happening ('on'). The clock of each run is offset by its seed. None in arenas or rooms.
+export function omen(g, catalog = content) {
+  if (!g.offers || !g.grounds || g.boss || g.inside !== undefined || g.status !== 'playing') return null
+  const def = catalog.omens?.[g.grounds[zone(g, g.player.y)]]
+  if (!def) return null
+  const t = (g.elapsed + ((g.seed >>> 0) % 997) / 997 * def.every) % def.every
+  const start = def.every - def.warn - def.last
+  const phase = t >= start + def.warn ? 'on' : t >= start ? 'warn' : null
+  return { ...def, phase, round: Math.floor((g.elapsed + ((g.seed >>> 0) % 997) / 997 * def.every) / def.every), left: phase === 'on' ? def.every - t : phase === 'warn' ? start + def.warn - t : 0 }
+}
+// What an event does once as it starts: embers, a bell, or coins.
+function portent(g, emit, catalog) {
+  const o = omen(g, catalog)
+  if (o?.phase !== 'on' || g.omen === o.round + ':' + o.kind) return
+  g.omen = o.round + ':' + o.kind
+  const p = g.player
+  if (o.kind === 'erupcion') {
+    for (let i = 0; i < o.embers; i++) {
+      const x = clamp(p.x + (i - (o.embers - 1) / 2) * 2.6 + Math.sin(o.round * 7 + i) * 0.8, 0.5, g.width - 0.5)
+      g.shots.push({ type: 'blade', enemy: true, rain: true, x, y: g.camera + 15 + i * 1.2, vx: 0, vy: -o.speed, ttl: 3.5 })
+    }
+    emit('estallido')
+  } else if (o.kind === 'campanada') {
+    for (const e of g.enemies) if (e.y > g.camera - 1 && e.y < g.camera + 15) Object.assign(e, { delay: Math.max(e.delay || 0, o.stun), aim: 0 })
+    g.toll = g.elapsed
+    emit('tramo')
+  } else if (o.kind === 'polen') {
+    for (let i = 0; i < o.coins; i++) g.items.push({ x: clamp(p.x + (i - 1) * 2.2, 0.5, g.width - 0.5), y: p.y + 2.2 + i * 0.6 })
+  }
+}
 // The wind of a stretch comes in gusts with calm in between, one way and then the other.
 // dir is where it blows now, next where the coming gust will, and soon that it is about to start.
 export function wind(g, catalog = content) {
   const def = catalog.twists?.viento
+  // A blizzard of the glacier blows one way for all its length, as its warning shows.
+  const o = omen(g, catalog)
+  if (o?.kind === 'ventisca' && o.phase) {
+    const dir = o.round % 2 ? -1 : 1
+    return { dir: o.phase === 'on' ? dir : 0, next: dir, soon: o.phase === 'warn', push: o.push * fierce(g, catalog) }
+  }
   if (!def || twist(g, catalog) !== 'viento') return { dir: 0, next: 0, soon: false, push: 0 }
   const period = def.calm + def.blow
   const turn = Math.floor(g.elapsed / period)
@@ -157,6 +202,8 @@ export function wind(g, catalog = content) {
 }
 // How far the llama sees in the dark, in cells. Infinity where there is light.
 export function sight(g, catalog = content) {
+  const o = omen(g, catalog)
+  if (o?.kind === 'apagon' && o.phase === 'on') return o.sight
   if (twist(g, catalog) !== 'oscuro') return Infinity
   const def = catalog.twists.oscuro
   return Math.max(def.least, def.sight / fierce(g, catalog))
@@ -273,7 +320,7 @@ export function newGame(mode, level = 'tower', hero = 'llama', catalog = content
   if (!definition.rows && built) {
     Object.assign(g, { seed: built.seed, generator: built.version, offers: built.offers, loop: built.loop || 0 })
     Object.assign(g, { tramo: 0, powers: {}, picks: [], offered: 0, earned: 0, twists: [...(built.twists || [])] })
-    const tough = 1 + g.loop * catalog.loops.health
+    const tough = (1 + g.loop * catalog.loops.health) * steep(g, catalog, 'health')
     for (const e of g.enemies) {
       e.vitality = e.hp = Math.round((catalog.enemies[e.type].runHealth ?? e.hp) * tough)
     }
@@ -394,7 +441,7 @@ function enterArena(g, emit, catalog) {
   const def = catalog.bosses[type]
   const [x, y] = finale.position
   // A new guardian already counts the tower it first appears in.
-  const tough = 1 + Math.max(0, cycle(g) - (def.brain ? 1 : 0)) * (catalog.loops?.boss || 0)
+  const tough = (1 + Math.max(0, cycle(g) - (def.brain ? 1 : 0)) * (catalog.loops?.boss || 0)) * steep(g, catalog, 'health')
   // The tale may put one of the new guardians on the first tower: there it is gentler, with less
   // health and longer pauses between its attacks.
   const first = def.brain && !cycle(g) ? catalog.loops?.first : null
@@ -552,6 +599,7 @@ function move(g, input, emit, catalog) {
     for (const shot of g.shots) if (shot.attached) shot.attached = false
     // Any jump cuts a burst short.
     p.vy = hero.jump * lift(p, catalog)
+    p.leap = g.elapsed
     p.grace = p.buffer = p.dash = 0
     if (ground) p.action = null
     else {
@@ -1319,6 +1367,35 @@ function guards(g, emit, catalog) {
   }
 }
 
+// A beaten guardian of a run fades away and drops its thread. Its shots die with it.
+function fall(g, b) {
+  b.down = 0
+  g.shots = g.shots.filter((shot) => !shot.enemy)
+  g.relic = { x: clamp(b.x, 1.5, g.width - 1.5), y: b.y + 1.5, vy: 6, taken: false }
+}
+// After the guardian: the thread falls to the ground and waits for the llama. Once taken, a launcher
+// rises in the middle of the arena; a jump on it throws the llama up to the next tower.
+function aftermath(g, input, emit, catalog) {
+  const p = g.player, r = g.relic, b = g.boss
+  b.down += dt
+  if (!r.taken) {
+    if (r.vy || r.y > 0) gravity(g, r, 0.3)
+    if (Math.abs(r.x - p.x) < 0.9 && r.y >= p.y - 0.5 && r.y <= p.y + 1.7) {
+      r.taken = true
+      g.launcher = { x: g.width / 2, y: g.height + 2, vy: 0, at: g.elapsed }
+      emit('hilo')
+    }
+    return
+  }
+  const l = g.launcher
+  if (l.vy || l.y > 0) gravity(g, l, 0.3)
+  // The llama stands on the launcher and jumps.
+  if (l.vy === 0 && l.y <= g.height && p.leap === g.elapsed && Math.abs(p.x - l.x) < 0.9 && Math.abs(p.y - l.y) < 0.6) {
+    g.launch = 0
+    emit('lanzador')
+  }
+}
+
 // A guardian with a brain moves and attacks by itself. Its body hurts unless it has faded.
 function guardianTurn(g, emit, catalog) {
   const b = g.boss,
@@ -1415,13 +1492,15 @@ function impact(g, shot, emit, catalog) {
         if (!guard && !def.brain) b.dir *= -1
         emit('danoboss')
         if (!b.hp) {
-          g.status = 'won'
-          // The boss of a run leaves a purse for the shops of the next tower.
+          // The boss of a run leaves a purse for the shops of the next tower, and the thread it kept.
+          // The llama picks the thread up and leaves by the launcher when it wants to. The classic
+          // tower ends at once.
           if (g.offers) {
             g.purse = catalog.loops.purse * (cycle(g) + 1)
             g.coins += g.purse
             g.earned += g.purse
-          }
+            fall(g, b)
+          } else g.status = 'won'
           emit('win')
         }
       } else emit('blocked')
@@ -1486,6 +1565,14 @@ export function step(g, input = {}, emit = () => {}, catalog = content) {
   if (g.status !== 'playing') return
   g.elapsed += dt
   if (g.inside !== undefined) return visit(g, input, emit, catalog)
+  // Thrown by the launcher, the llama flies up out of the arena and the tower is won.
+  if (g.launch !== undefined) {
+    g.launch += dt
+    g.player.y += 26 * dt
+    g.player.grounded = false
+    if (g.launch >= 0.8) g.status = 'won'
+    return
+  }
   celebrate(g, dt)
   move(g, input, emit, catalog)
   if (g.status !== 'playing') return
@@ -1538,6 +1625,8 @@ export function step(g, input = {}, emit = () => {}, catalog = content) {
   if (g.status !== 'playing') return
   for (let i = g.shots.length - 1; i >= 0; i--) {
     const shot = g.shots[i]
+    // A guardian that falls takes its shots with it, in the middle of this loop.
+    if (!shot) continue
     const attack = catalog.attacks[shot.type]
     const fly = attack && hook(attack, 'move')
     // Enemy shots fly faster in later towers.
@@ -1589,10 +1678,12 @@ export function step(g, input = {}, emit = () => {}, catalog = content) {
     if (gone) g.shots.splice(i, 1)
     if (g.status !== 'playing') return
   }
-  if (g.boss) bossTurn(g, emit, catalog)
+  if (g.boss?.down !== undefined) aftermath(g, input, emit, catalog)
+  else if (g.boss) bossTurn(g, emit, catalog)
   else {
     guards(g, emit, catalog)
     if (g.offers) stitch(g, emit, catalog)
+    if (g.offers && g.status === 'playing') portent(g, emit, catalog)
     if (g.rooms && g.status === 'playing') knock(g, input, emit, catalog)
   }
 }

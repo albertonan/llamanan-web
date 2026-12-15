@@ -2,7 +2,7 @@ import { content } from './content.js'
 import { weave } from './threads.js'
 import { newGame, shields } from './game.js'
 import { encounters, generate, random } from './generator.js'
-import { chapter } from './story.js'
+import { chapter, floor } from './story.js'
 
 // A run is a chain of generated towers. The seed makes it repeatable and stays in the saved game.
 export function newSeed() {
@@ -52,7 +52,10 @@ export function plan(seed, loop = 0) {
   // of them. They are drawn after everything else so that the towers themselves stay as they were.
   const kinds = Object.keys(content.twists)
   const twists = Array(tramos).fill(null)
-  for (let left = loop ? Math.min(Math.max(2, loop), tramos - 1) : 0; left > 0; ) {
+  // In the Endless Tower they spread over more stretches each floor, until none is left without one.
+  const ruled = loop ? Math.min(Math.max(2, loop), tramos - 1) : 0
+  const rest = floor(loop) ? Math.min(tramos, ruled + floor(loop) - 4) : ruled
+  for (let left = Math.max(ruled, rest); left > 0; ) {
     const tramo = Math.floor(rnd() * tramos)
     if (twists[tramo]) continue
     twists[tramo] = story.twist && content.twists[story.twist] ? story.twist : kinds[Math.floor(rnd() * kinds.length)]

@@ -1,3 +1,5 @@
+import { omenSky } from './landmarks.js'
+import { chapter } from './story.js'
 import { vista } from './scenery.js'
 import { roomAt } from './adventure.js'
 import { threads, has, moth } from './threads.js'
@@ -5,7 +7,7 @@ import { prepareBackdrop, drawBackdrop } from './parallax.js'
 import { content, clipFrame, clipSheet, textures, tileStyle } from './content.js'
 import { doorway, stall } from './stall.js'
 import { wornFrame } from './wear.js'
-import { admits, most, sight, wind } from './game.js'
+import { admits, most, omen, sight, wind } from './game.js'
 
 const images = {}
 const backdrops = {}
@@ -73,6 +75,57 @@ function sparkle(ctx, x, y, color) {
   ctx.fillRect(x, y - 2, 1, 5)
   ctx.fillStyle = '#fffbea'
   ctx.fillRect(x, y, 1, 1)
+}
+
+// The thread a guardian kept: a skein of its colour that bobs and shines until the llama takes it.
+// Then the launcher: a spring under a plate of that colour, with an arrow that asks for a jump.
+function trophy(ctx, g, sx, sy, t) {
+  const colour = chapter(g.seed, g.loop).thread
+  const r = g.relic, l = g.launcher
+  if (r && !r.taken) {
+    const x = sx(r.x), y = sy(r.y) - 8 - (r.vy ? 0 : Math.round(Math.sin(t * 4) * 2))
+    ctx.globalAlpha = 0.25 + 0.1 * Math.sin(t * 5)
+    ctx.fillStyle = colour
+    ctx.fillRect(x - 4, y - 80, 9, 80)
+    ctx.globalAlpha = 1
+    // Drawn at twice the size of its pixels, so it reads as the prize it is.
+    ctx.save()
+    ctx.translate(x, y - 4)
+    ctx.scale(2, 2)
+    ctx.fillStyle = '#1b1420'
+    ctx.fillRect(-7, -6, 15, 13)
+    ctx.fillStyle = colour
+    ctx.fillRect(-6, -5, 13, 11)
+    ctx.fillStyle = '#ffffff55'
+    for (let i = -4; i <= 4; i += 3) ctx.fillRect(i, -5, 1, 11)
+    ctx.fillRect(-6, -1, 13, 1)
+    // A loose end hangs from the skein.
+    ctx.fillStyle = colour
+    for (let i = 0; i < 6; i++) ctx.fillRect(7 + i, 3 + Math.round(Math.sin(t * 6 + i) * 1.5), 1, 1)
+    ctx.restore()
+    if (Math.floor(t * 5) % 2) sparkle(ctx, x - 17, y - 20, '#fffbea')
+    else sparkle(ctx, x + 17, y + 8, '#fffbea')
+  }
+  if (l) {
+    const x = sx(l.x), y = sy(l.y)
+    const squash = Math.round(Math.abs(Math.sin(t * 3)) * 2)
+    ctx.fillStyle = '#2a1d24'
+    ctx.fillRect(x - 13, y - 5, 27, 5)
+    ctx.fillStyle = '#6b4a3a'
+    ctx.fillRect(x - 12, y - 4, 25, 3)
+    // The coil, then the plate.
+    ctx.fillStyle = '#c9ccd4'
+    for (let i = 0; i < 4; i++) ctx.fillRect(x - 7 + (i % 2) * 2, y - 8 - i * 3 + squash, 12, 2)
+    ctx.fillStyle = '#1b1420'
+    ctx.fillRect(x - 11, y - 21 + squash, 23, 5)
+    ctx.fillStyle = colour
+    ctx.fillRect(x - 10, y - 20 + squash, 21, 3)
+    if (Math.floor(t * 3) % 2) {
+      ctx.fillStyle = '#fff6c8'
+      for (let i = 0; i < 4; i++) ctx.fillRect(x - i, y - 34 - 4 + i, 2 * i + 1, 1)
+      ctx.fillRect(x - 1, y - 34, 3, 6)
+    }
+  }
 }
 
 // Row in poderes.png of the icon of a power, a form of the attack, a twist or the prize in coins.
@@ -652,9 +705,16 @@ export function drawGame(ctx, g, catalog = content) {
     const look = catalog.skins[def.skin]
     if (def.brain) guardianTells(ctx, g, b, def, x, y, sx, sy, t, catalog)
     if (b.faded) ctx.globalAlpha = 0.25
+    // A beaten guardian fades away in sparks.
+    const down = b.down !== undefined
+    if (down) ctx.globalAlpha = Math.max(0, 1 - b.down / 1.2)
     const [action, time] = pose(b, 'run', t, t, look)
-    if (b.hit <= 0 || Math.floor(t * 24) % 2) actor(ctx, look, b, action, time, x, y)
+    if (ctx.globalAlpha > 0 && (b.hit <= 0 || Math.floor(t * 24) % 2)) actor(ctx, look, b, action, time, x, y)
     ctx.globalAlpha = 1
+    if (down) {
+      if (b.down < 1.6) for (let i = 0; i < 8; i++) sparkle(ctx, x - 16 + ((i * 37) % 33), y - 8 - ((b.down * 60 + i * 13) % 60), '#fff1b0')
+      trophy(ctx, g, sx, sy, t)
+    }
     // A guardian that can be wounded right now shines.
     const open = def.brain && !b.faded && (!guardianOpen[def.brain] || guardianOpen[def.brain](b, g))
     if (open && guardianOpen[def.brain] && Math.floor(t * 6) % 2)
@@ -662,7 +722,7 @@ export function drawGame(ctx, g, catalog = content) {
     // Gold glint on the exposed side when the llama is behind the boss.
     if (!def.brain && (p.x - b.x) * b.dir < 0 && Math.floor(t * 4) % 2) sparkle(ctx, x - b.dir * 16, y - 21, '#ffd143')
     if (b.lock) warning(ctx, b, x, sy(b.y + 1.65), sx, sy, 0.55)
-    bossHealth(ctx, b, b.max ?? def.health)
+    if (!down) bossHealth(ctx, b, b.max ?? def.health)
   }
   if (g.inside !== undefined) ctx.restore()
   if (g.weave?.sewn.length) blanket(ctx, g, sx, sy)
@@ -804,6 +864,7 @@ export function drawGame(ctx, g, catalog = content) {
     }
     ctx.globalAlpha = 1
   }
+  omenSky(ctx, omen(g, catalog), t, width, height)
   // In the dark only what is near the llama shows: a clear disc, a dim ring and night beyond.
   const far = sight(g, catalog)
   if (far !== Infinity) {
@@ -883,6 +944,21 @@ export function drawGame(ctx, g, catalog = content) {
       ctx.fillRect(x-3, y-3, 6, 6)
       ctx.fillRect(x+2, y-8, Math.ceil(10 * shot.fuse / duration), 2)
       sparkle(ctx, x+2 + Math.ceil(10 * shot.fuse / duration), y-8, '#fff3a7')
+      continue
+    }
+    if (shot.rain) {
+      // An ember of the eruption: a ball of fire with its tail of sparks.
+      const x = sx(shot.x), y = sy(shot.y)
+      for (let i = 1; i < 6; i++) {
+        ctx.fillStyle = i % 2 ? '#ff8a3d' : '#ffd27a'
+        ctx.fillRect(x - 1 + ((i + Math.floor(t * 20)) % 3) - 1, y - 4 - i * 4, 2, 2)
+      }
+      ctx.fillStyle = '#41192c'
+      ctx.fillRect(x - 5, y - 5, 10, 10)
+      ctx.fillStyle = '#ff5a1e'
+      ctx.fillRect(x - 4, y - 4, 8, 8)
+      ctx.fillStyle = '#ffd27a'
+      ctx.fillRect(x - 2, y - 2, 4, 4)
       continue
     }
     const img = images[attack.sprite]

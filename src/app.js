@@ -3,7 +3,7 @@ import { readSave, save } from './saves.js'
 import { available, roster, portrait, journal, cause, record, bonds } from './journal.js'
 import { combinations, canReroll, rerollCost, roomAt, gift } from './adventure.js'
 import { pair, sew, motifs, threads } from './threads.js'
-import { newGame, modes, dt, step, arms, twist, most, sheet, worse, reroll, takeGift, hearty } from './game.js'
+import { newGame, modes, dt, step, arms, twist, most, sheet, worse, reroll, takeGift, hearty, omen } from './game.js'
 import { drawGame, loadImages } from './render.js'
 import { translate, label, fill, t } from './text.js'
 import { enableSound, song, sound } from './audio.js'
@@ -497,13 +497,14 @@ function summary(over) {
 // is already the saved game, so closing the dialog or the page loses nothing.
 function onward(next) {
   const words = tales[lang()]
-  const won = [...recovered(game.seed, game.loop), chapter(game.seed, game.loop).thread]
+  // In the Endless Tower the blanket is already whole: its five threads.
+  const won = chapter(game.seed, game.loop).key === 'infinita' ? recovered(game.seed, game.loop) : [...recovered(game.seed, game.loop), chapter(game.seed, game.loop).thread]
   const html = para(outro(game.seed, game.loop, lang())) + yarn(won) + unlocks() + row(t.coin, '+' + game.purse)
   const actions = [
     [t.nextTower, () => start(next)],
     [t.endRun, ending],
   ]
-  // Beating the loom makes the blanket whole: the run may go on through the echoes.
+  // Beating the loom makes the blanket whole: the run may go on up the Endless Tower.
   const whole = chapter(game.seed, game.loop).key === 'telar'
   dialog(whole ? words.whole : fill(t.cleared, { n: game.loop + 1 }), html, actions, home)
 }
@@ -638,6 +639,15 @@ $('reroll').onclick = refreshShop
 $('compare').onclick = pause
 const field = $('field'), message = field.querySelector('span')
 function fieldGuide() {
+  // After the guardian: first the thread, then the launcher.
+  if (game.offers && game.boss?.down !== undefined) {
+    const words = tales[lang()]
+    const line = game.relic?.taken ? words.launch : words.take
+    if (field.hidden) field.hidden = false
+    if (message.textContent !== line) message.textContent = line
+    $('compare').hidden = $('reroll').hidden = true
+    return
+  }
   if (!game.offers || game.boss) { if (!field.hidden) field.hidden = true; return }
   const p = game.player
   const height = Math.min(100, Math.floor(100 * p.y / Math.max(1, game.height - 2)))
@@ -654,6 +664,11 @@ function fieldGuide() {
   } else if (room && !room.used && !room.declined && room === game.sanctum) line = t.rooms[room.kind] + ' · ' + t.walk
   else if (door) line = (door.side < 0 ? '← ' : '→ ') + (t.rooms[door.kind] || t.enter)
   else if (f?.left > 0 && !room) line = t.festivals[f.kind] + ' · ' + Math.ceil(f.left) + ' s'
+  else {
+    // The event of the land: its warning, then how long it lasts.
+    const o = omen(game)
+    if (o?.phase) line = tales[lang()].omens[o.kind][o.phase === 'on' ? 1 : 0] + ' · ' + Math.ceil(o.left) + ' s'
+  }
   if (field.hidden !== !line) field.hidden = !line
   if (!line) return
   if (message.textContent !== line) message.textContent = line

@@ -5,7 +5,8 @@ import { random } from './generator.js'
 // towers, a guardian at the top of each one holding a thread, and the loom at the end. Everything
 // else is dealt by the seed of the run, like the floors of a roguelike: the order of the towers,
 // which guardian waits in each, which rule each tower brings and, in the taller ones, a stretch
-// borrowed from another tower. Past the loom the towers rise again as echoes, dealt anew.
+// borrowed from another tower. Past the loom the Weaver flees up the Endless Tower: floor after
+// floor of every land mixed, each one harder than the last, until it is all but impossible.
 //   family: the ground of the tower. rules: the twists that it may bring. tint: a veil over its sky.
 export const lands = {
   jardin: { family: 'jardin', rules: ['viento', 'marea', 'elite'], tint: '#5f9a4e' },
@@ -55,17 +56,45 @@ export function tale(seed = 0, round = 0) {
   tales.set(id, chapters)
   return chapters
 }
-export const echo = (loop = 0) => Math.floor(loop / towersPerTale)
-export const chapter = (seed, loop = 0) => tale(seed, echo(loop))[loop % towersPerTale]
-// The threads won so far in this round of the tale, one per guardian beaten.
-export const threads = (seed, loop) => tale(seed, echo(loop)).slice(0, loop % towersPerTale).map((c) => c.thread)
+// Floor of the Endless Tower, from 1 after the loom, or 0 inside the tale.
+export const floor = (loop = 0) => Math.max(0, loop - towersPerTale + 1)
+export const echo = floor
+const endless = new Map()
+// A floor of the Endless Tower: its stretches draw any land, its guardian is any of the six, any rule
+// may fall on it, and its sky darkens towards red the higher it climbs.
+function upstairs(seed, loop) {
+  const id = (seed >>> 0) + ':' + loop
+  if (endless.has(id)) return endless.get(id)
+  const rnd = random(((seed ^ 0x51a1e5) + Math.imul(loop, 0x6d2b79f5)) >>> 0)
+  const n = floor(loop)
+  const order = Array.from({ length: 10 }, () => lands[keys[Math.floor(rnd() * keys.length)]].family)
+  const all = [...keepers, weaver]
+  const heat = Math.min(1, 0.45 + n / 16)
+  const tint = '#' + [0x60 + Math.round(0x90 * heat), 0x30 - Math.round(0x20 * heat), 0x70 - Math.round(0x50 * heat)].map((v) => v.toString(16).padStart(2, '0')).join('')
+  const story = { key: 'infinita', family: null, boss: all[Math.floor(rnd() * all.length)], twist: null, guest: null, thread: yarns[n % yarns.length], tint, next: 'infinita', order }
+  if (endless.size > 16) endless.delete(endless.keys().next().value)
+  endless.set(id, story)
+  return story
+}
+export const chapter = (seed, loop = 0) => (floor(loop) ? upstairs(seed, loop) : tale(seed)[loop])
+// The threads won so far, one per guardian beaten. In the Endless Tower the blanket is whole.
+export const threads = (seed, loop) => tale(seed).slice(0, Math.min(loop, towersPerTale - 1)).map((c) => c.thread)
 
 export const words = {
   es: {
     prologue: 'La Tejedora deshizo la manta de la abuela, subió sus hilos a lo alto de cinco torres y volvió a su telar. Sin la manta, el valle pierde el color. Nan va a recuperarlos.',
-    echo: 'Eco {n}',
+    echo: 'Piso {n}',
     threads: 'Hilos recuperados',
     whole: '¡La manta está entera!',
+    take: 'Recoge el hilo',
+    omens: {
+      erupcion: ['¡El volcán ruge!', 'Lluvia de ascuas'],
+      ventisca: ['Se acerca la ventisca', 'Ventisca'],
+      apagon: ['Las velas tiemblan', 'Apagón'],
+      campanada: ['La campana se mueve', '¡Campanada! Los bichos, aturdidos'],
+      polen: ['Sopla una brisa dulce', 'Lluvia de polen y monedas'],
+    },
+    launch: 'Salta sobre el lanzador para seguir',
     colours: ['verde', 'rojo', 'azul', 'dorado', 'blanco'],
     guardians: { boss: 'el Guardián', golem: 'el Gólem', reyazor: 'el Rey Azor', campanon: 'el Campanón', espectro: 'el Espectro', tejedora: 'la Tejedora' },
     lands: {
@@ -75,6 +104,7 @@ export const words = {
       campanario: ['El Campanario', 'Pasarelas lisas entre campanas: se corre más deprisa.', 'Al otro lado del puente suena un repique de campanas.'],
       santuario: ['El Santuario', 'Ánimas y velas: se cae despacio.', 'Al otro lado del puente espera un santuario sin luces.'],
       telar: ['El Telar', 'Aquí se cruzan todos los hilos: un tramo de cada torre, en el orden en que las subiste.', 'Con los cinco hilos, el puente lleva al telar.'],
+      infinita: ['La Torre sin Fin', 'Cada piso mezcla todas las tierras y es más duro que el anterior. La Tejedora sigue subiendo.', 'Arriba espera otro piso.'],
     },
     rules: {
       marea: { caldera: 'La lava sube por dentro de la torre.', glaciar: 'El deshielo inunda la torre desde abajo.', other: 'El agua sube desde abajo.' },
@@ -86,13 +116,23 @@ export const words = {
     keeps: '{who} guarda el hilo {colour} en la cima.',
     drops: '{who} suelta el hilo {colour}.',
     waits: 'La Tejedora espera arriba.',
-    end: 'La Tejedora suelta el último hilo y la manta vuelve a estar entera. Pero el telar sigue girando y las torres se alzan otra vez, en otro orden y más altas.',
+    end: 'La Tejedora suelta el último hilo y la manta vuelve a estar entera. Pero huye escaleras arriba, por una torre que no termina. ¿Hasta dónde llegarás?',
+    beaten: '{who} cae. La torre sigue hacia arriba, más dura.',
   },
   en: {
     prologue: "The Weaver unravelled grandmother's blanket, carried its threads to the top of five towers and went back to her loom. Without the blanket the valley loses its colour. Nan is going to get them back.",
-    echo: 'Echo {n}',
+    echo: 'Floor {n}',
     threads: 'Threads recovered',
     whole: 'The blanket is whole!',
+    take: 'Pick up the thread',
+    omens: {
+      erupcion: ['The volcano roars!', 'Ember rain'],
+      ventisca: ['A blizzard is coming', 'Blizzard'],
+      apagon: ['The candles flicker', 'Blackout'],
+      campanada: ['The bell sways', 'Bell toll! Foes stunned'],
+      polen: ['A sweet breeze blows', 'Pollen and coin rain'],
+    },
+    launch: 'Jump on the launcher to go on',
     colours: ['green', 'red', 'blue', 'golden', 'white'],
     guardians: { boss: 'the Guardian', golem: 'the Golem', reyazor: 'the Hawk King', campanon: 'the Great Bell', espectro: 'the Spectre', tejedora: 'the Weaver' },
     lands: {
@@ -102,6 +142,7 @@ export const words = {
       campanario: ['The Belfry', 'Smooth walkways between bells: you run faster.', 'Across the bridge, bells are pealing.'],
       santuario: ['The Sanctuary', 'Souls and candles: you fall slowly.', 'Across the bridge waits a sanctuary with no lights.'],
       telar: ['The Loom', 'Every thread crosses here: one stretch of each tower, in the order you climbed them.', 'With the five threads, the bridge leads to the loom.'],
+      infinita: ['The Endless Tower', 'Every floor mixes all the lands and is harder than the last. The Weaver keeps climbing.', 'Another floor waits above.'],
     },
     rules: {
       marea: { caldera: 'Lava climbs inside the tower.', glaciar: 'The thaw floods the tower from below.', other: 'Water rises from below.' },
@@ -113,7 +154,8 @@ export const words = {
     keeps: '{who} keeps the {colour} thread at the top.',
     drops: '{who} lets go of the {colour} thread.',
     waits: 'The Weaver waits at the top.',
-    end: 'The Weaver lets go of the last thread and the blanket is whole again. But the loom keeps turning and the towers rise once more, in another order and taller.',
+    end: 'The Weaver lets go of the last thread and the blanket is whole again. But she flees upstairs, up a tower that never ends. How far will you get?',
+    beaten: '{who} falls. The tower goes on upwards, harder.',
   },
 }
 
@@ -121,11 +163,11 @@ const fill = (text, values) => text.replace(/\{(\w+)\}/g, (_, key) => values[key
 const upper = (text) => text[0].toUpperCase() + text.slice(1)
 const lang = (code) => words[code] ?? words.es
 
-// Name of a tower, with its echo past the loom.
+// Name of a tower, with its floor in the Endless Tower.
 export function title(seed, loop, code = 'es') {
   const w = lang(code)
   const name = w.lands[chapter(seed, loop).key][0]
-  const n = echo(loop)
+  const n = floor(loop)
   return n ? name + ' · ' + w.echo.replace('{n}', n) : name
 }
 // What the card at the foot of a tower says: its ground, its rule, its crack and who waits above.
@@ -135,8 +177,8 @@ export function intro(seed, loop, { twists = [], families = [] } = {}, code = 'e
   const lines = [w.lands[c.key][1]]
   for (const rule of new Set(twists.filter(Boolean))) lines.push((w.rules[rule]?.[c.key] ?? w.rules[rule]?.other) || '')
   if (c.family && families.some((f) => f !== c.family)) lines.push(w.guest)
-  const i = loop % towersPerTale
-  lines.push(c.key === 'telar' ? w.waits : upper(fill(w.keeps, { who: w.guardians[c.boss], colour: w.colours[i] })))
+  if (c.key === 'telar') lines.push(w.waits)
+  else if (c.key !== 'infinita') lines.push(upper(fill(w.keeps, { who: w.guardians[c.boss], colour: w.colours[loop] })))
   return (loop ? '' : w.prologue + ' ') + lines.filter(Boolean).join(' ')
 }
 // What the dialog after a guardian says: the thread it drops and what shows across the bridge.
@@ -144,6 +186,6 @@ export function outro(seed, loop, code = 'es') {
   const w = lang(code)
   const c = chapter(seed, loop)
   if (c.key === 'telar') return w.end
-  const i = loop % towersPerTale
-  return upper(fill(w.drops, { who: w.guardians[c.boss], colour: w.colours[i] })) + ' ' + w.lands[c.next][2]
+  if (c.key === 'infinita') return upper(fill(w.beaten, { who: w.guardians[c.boss] }))
+  return upper(fill(w.drops, { who: w.guardians[c.boss], colour: w.colours[loop] })) + ' ' + w.lands[c.next][2]
 }
