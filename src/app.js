@@ -251,7 +251,8 @@ $('start').onclick = () => {
 }
 // The card of a chapter, over the foot of its tower: name, and what waits up there. The first
 // tower of a run also tells why Nan climbs. It shows once the climb really starts, after the first
-// stitch is chosen, and fades on its own.
+// stitch is chosen. The tower waits while it is read: any control lets the climb begin, and it fades
+// on its own after a few seconds.
 let cardTimer, cardDue = false
 function card() {
   const box = $('chapter')
@@ -270,7 +271,11 @@ function showCard() {
   cardDue = false
   const box = $('chapter')
   box.hidden = false
-  cardTimer = setTimeout(() => (box.hidden = true), game.loop ? 6000 : 9000)
+  cardTimer = setTimeout(hideCard, game.loop ? 4000 : 5000)
+}
+function hideCard() {
+  clearTimeout(cardTimer)
+  $('chapter').hidden = true
 }
 function start(state) {
   game = state
@@ -800,6 +805,16 @@ function frame(now) {
   // Start paused the game in the middle of this frame.
   if (!running) return
   firing ||= !!(input.aimX || input.aimY)
+  // Nothing moves under the story: the first control the player touches puts it away.
+  if (!$('chapter').hidden) {
+    if (firing || input.left || input.right || input.jump || input.dash || pressed.size) hideCard()
+    else {
+      elapsed = 0
+      drawGame(ctx, game)
+      frameId = requestAnimationFrame(frame)
+      return
+    }
+  }
   input.fire ||= firing
   while (elapsed >= dt && game.status === 'playing') {
     tapped.clear()

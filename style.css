@@ -783,8 +783,13 @@ canvas {
   pointer-events: none;
   transition: translate 0.06s;
 }
+/* Away from the edges, so that the thumb can push each stick outwards too. */
+#touch .stick:not(.aim) {
+  margin-left: 7%;
+}
 #touch .stick.aim {
   margin-left: auto;
+  margin-right: 7%;
   border-color: #7deaf5;
   background: radial-gradient(circle, #277a98 0 30%, #19527e 31%);
   box-shadow: inset 0 -5px 0 #12285a;
