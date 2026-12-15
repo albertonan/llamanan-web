@@ -1,6 +1,7 @@
 // The valley, high road and night sky share a 672 × 320 panorama. Everything is
 // painted on an integer grid. Only the visible storeys are held in memory.
 import { random } from './generator.js'
+import { chapter } from './story.js'
 
 const W = 672, H = 320, centre = W / 2
 const night = ['#131a24','#1c2533','#263346','#303e55','#3e4e68','#4b5c79','#596783','#6f7ea7','#deb08b','#f1c58b','#f4d7a4']
@@ -412,6 +413,14 @@ export function vista(ctx,g) {
       box(c,p[2],x-5,0,3,H)
       for(let j=0;j<6;j++) box(c,p[3],x-9,j*60+9,19,3)
     }
+  }
+  // Each chapter of the story lends the sky its own light: the glow of the forge, the cold of the
+  // ice, the brass of the bells, the black of the sanctuary and the dawn over the loom.
+  const tint = g.offers ? chapter(g.seed, g.loop).tint : null
+  if (tint) {
+    c.globalAlpha = .2
+    box(c,tint,0,0,W,H)
+    c.globalAlpha = 1
   }
   ctx.drawImage(c.canvas,centre-128,0,256,H,0,0,256,H)
   box(ctx,g.boss ? '#141b2626' : '#141b2655',0,0,256,H)

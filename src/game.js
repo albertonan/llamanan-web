@@ -395,17 +395,21 @@ function enterArena(g, emit, catalog) {
   const [x, y] = finale.position
   // A new guardian already counts the tower it first appears in.
   const tough = 1 + Math.max(0, cycle(g) - (def.brain ? 1 : 0)) * (catalog.loops?.boss || 0)
+  // The tale may put one of the new guardians on the first tower: there it is gentler, with less
+  // health and longer pauses between its attacks.
+  const first = def.brain && !cycle(g) ? catalog.loops?.first : null
   const boss = {
     type,
     x,
     y,
     dir: -1,
-    hp: Math.round(def.health * tough),
-    max: Math.round(def.health * tough),
-    rage: Math.round(def.rageAt * tough),
+    hp: Math.round(def.health * tough * (first?.health ?? 1)),
+    max: Math.round(def.health * tough * (first?.health ?? 1)),
+    rage: Math.round(def.rageAt * tough * (first?.health ?? 1)),
+    ...(first ? { calm: first.calm } : {}),
     vy: 0,
     jump: def.interval,
-    delay: def.brain ? def.interval : catalog.attacks[def.attack].cooldown,
+    delay: def.brain ? def.interval * (first?.calm ?? 1) : catalog.attacks[def.attack].cooldown,
     pattern: 0,
     hit: 0,
   }

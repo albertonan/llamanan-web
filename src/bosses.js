@@ -139,7 +139,7 @@ const begin = (b, g, phase) => {
 function done(b, def) {
   delete b.phase
   delete b.action
-  b.delay = def.interval * (b.hp <= b.rage ? 0.6 : 1)
+  b.delay = def.interval * (b.calm ?? 1) * (b.hp <= b.rage ? 0.6 : 1)
   b.pattern = (b.pattern + 1) % 2
 }
 const pace = (b, def) => def.speed * (b.hp <= b.rage ? 1.4 : 1)

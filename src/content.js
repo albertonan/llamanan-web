@@ -149,7 +149,9 @@ export const content = {
   // enemy shots, health of the boss, how hard the grounds are and the prices of the shops. And the
   // coins the boss leaves. Round halves up so even small enemies grow in tower two.
   // twist: how much harsher the twists get. A tower also imposes one twist per tower beaten.
-  loops: { health: 0.5, harm: 0.5, speed: 0.1, speedMax: 1.75, boss: 0.5, ground: 0.2, price: 0.25, purse: 40, twist: 0.1 },
+  // first: a new guardian that the tale puts on the first tower keeps this share of its health,
+  // and waits calm times as long between attacks.
+  loops: { first: { health: 0.5, calm: 1.6 }, health: 0.5, harm: 0.5, speed: 0.1, speedMax: 1.75, boss: 0.5, ground: 0.2, price: 0.25, purse: 40, twist: 0.1 },
   // What some enemy shots leave on the llama for a while. poison takes harm lives every few
   // seconds; slow and rush change its running speed; heavy shortens its jumps; drift makes them
   // floaty and slow (weight: share of gravity). sticky: an ember that sticks and blows up.

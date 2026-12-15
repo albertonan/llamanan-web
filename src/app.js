@@ -10,6 +10,7 @@ import { enableSound, song, sound } from './audio.js'
 import { createEditor } from './editor.js'
 import { content } from './content.js'
 import { newRun, nextRun, seedText } from './run.js'
+import { chapter, intro, outro, words as tales, threads as recovered, title } from './story.js'
 
 const $ = (id) => document.getElementById(id)
 const ctx = $('canvas').getContext('2d')
@@ -248,6 +249,29 @@ $('start').onclick = () => {
     ],
   ])
 }
+// The card of a chapter, over the foot of its tower: name, and what waits up there. The first
+// tower of a run also tells why Nan climbs. It shows once the climb really starts, after the first
+// stitch is chosen, and fades on its own.
+let cardTimer, cardDue = false
+function card() {
+  const box = $('chapter')
+  clearTimeout(cardTimer)
+  box.hidden = true
+  cardDue = false
+  if (!game.offers || game.boss || game.tramo || game.player.y > 3) return
+  box.style.setProperty('--yarn', chapter(game.seed, game.loop).thread)
+  box.querySelector('small').textContent = t.tower + ' ' + (game.loop + 1)
+  box.querySelector('strong').textContent = title(game.seed, game.loop, lang())
+  box.querySelector('p').textContent = intro(game.seed, game.loop, { twists: game.twists, families: game.grounds }, lang())
+  cardDue = true
+}
+function showCard() {
+  if (!cardDue) return
+  cardDue = false
+  const box = $('chapter')
+  box.hidden = false
+  cardTimer = setTimeout(() => (box.hidden = true), game.loop ? 6000 : 9000)
+}
 function start(state) {
   game = state
   $('vista').hidden = !game.grounds
@@ -257,6 +281,7 @@ function start(state) {
   reach(game)
   hud()
   strip()
+  card()
   resume()
 }
 function playMusic() {
@@ -332,7 +357,11 @@ function effect(name, state = game) {
 const stages = (g) => g.offers.length
 const ground = (g) => g.grounds?.[g.tramo] ?? Object.keys(content.grounds)[Math.floor(g.tramo / 2)]
 const place = (g) => t.places[ground(g)]
-const towerRow = (g) => (g.offers ? row(t.tower, g.loop + 1) : '')
+const lang = () => (data.lang === 'en' ? 'en' : 'es')
+const towerRow = (g) => (g.offers ? row(t.tower, g.loop + 1 + ' · ' + title(g.seed, g.loop, lang())) : '')
+// The threads of grandmother's blanket won so far in this round of the tale, as coloured stitches.
+const yarn = (colours) =>
+  colours.length ? row(tales[lang()].threads, colours.map((c) => '<i class="yarn" style="--yarn:' + c + '"></i>').join('')) : ''
 const stageRow = (g) => (g.offers ? row(t.stage, g.tramo + 1 + ' / ' + stages(g) + ', ' + place(g)) : '')
 // Coins are the money of a run. In the classic tower they open the chest, so they show their goal.
 const wallet = (g) => (g.offers ? String(g.coins) : g.coins + ' / ' + g.goal)
@@ -467,12 +496,16 @@ function summary(over) {
 // Between two towers of a run: what the guardian left and what the next tower asks for. That tower
 // is already the saved game, so closing the dialog or the page loses nothing.
 function onward(next) {
-  const html = unlocks() + row(t.coin, '+' + game.purse)
+  const words = tales[lang()]
+  const won = [...recovered(game.seed, game.loop), chapter(game.seed, game.loop).thread]
+  const html = para(outro(game.seed, game.loop, lang())) + yarn(won) + unlocks() + row(t.coin, '+' + game.purse)
   const actions = [
     [t.nextTower, () => start(next)],
     [t.endRun, ending],
   ]
-  dialog(fill(t.cleared, { n: game.loop + 1 }), html, actions, home)
+  // Beating the loom makes the blanket whole: the run may go on through the echoes.
+  const whole = chapter(game.seed, game.loop).key === 'telar'
+  dialog(whole ? words.whole : fill(t.cleared, { n: game.loop + 1 }), html, actions, home)
 }
 // A run that could go on ends here by choice: the saved tower is given up for the summary.
 function ending() {
@@ -703,6 +736,7 @@ function resume() {
   enableSound(data.sound)
   playMusic()
   running = true
+  showCard()
   last = performance.now()
   elapsed = 0
   frameId = requestAnimationFrame(frame)

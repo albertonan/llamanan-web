@@ -2,6 +2,7 @@ import { content } from './content.js'
 import { weave } from './threads.js'
 import { newGame, shields } from './game.js'
 import { encounters, generate, random } from './generator.js'
+import { chapter } from './story.js'
 
 // A run is a chain of generated towers. The seed makes it repeatable and stays in the saved game.
 export function newSeed() {
@@ -13,21 +14,16 @@ export const tower = (seed, loop) => (loop ? (Math.imul(seed ^ Math.imul(loop, 0
 
 const families = ['jardin', 'pasarela', 'glaciar', 'caldera', 'santuario']
 // What the generator builds for a tower of a run. Each tower is one stretch longer than the one
-// before, up to ten, starts higher on the scale of enemies and draws its environments in an order
-// of its own. Each environment keeps its usual foes, joined by one more kind per finished tower.
+// before, up to ten, and starts higher on the scale of enemies. Each tower is a chapter of the tale
+// that the seed deals (story.js): its stretches share its ground, but from five stretches on a crack
+// lets in one stretch of another tower; the loom takes one stretch of each tower in the order they
+// were climbed. Each environment keeps its usual foes, joined by one more kind per finished tower.
 export function plan(seed, loop = 0) {
   const tramos = Math.min(10, 4 + loop)
   const rnd = random(tower(seed, loop) ^ 0x51ed270b)
-  const names = []
-  while (names.length < tramos) {
-    const round = families.map((name) => [rnd(), name]).sort((a, b) => a[0] - b[0]).map(([, name]) => name)
-    // Give the first jump a stable floor. Ice and fire can appear from the second stretch.
-    if (!loop) while (['glaciar', 'caldera'].includes(round[0])) round.push(round.shift())
-    // The same environment never comes twice in a row across two rounds.
-    if (round[0] === names.at(-1)) round.push(round.shift())
-    names.push(...round)
-  }
-  names.length = tramos
+  const story = chapter(seed, loop)
+  const names = Array.from({ length: tramos }, (_, t) => story.family ?? story.order[t % story.order.length])
+  if (story.family && tramos >= 5) names[1 + Math.floor(rnd() * (tramos - 2))] = story.guest
   const everyone = encounters.at(-1)
   // The bestiary of the upper towers comes in as the run climbs. Each tower deals the ones it has
   // unlocked among its stretches in turn, more of them to each stretch the higher it is.
@@ -35,7 +31,12 @@ export function plan(seed, loop = 0) {
   const deck = unlocked.map(([key]) => [rnd(), key]).sort((a, b) => a[0] - b[0]).map(([, key]) => key)
   const fresh = Math.min(deck.length, loop + 1)
   const tables = names.map((name, t) => {
-    const own = encounters[families.indexOf(name)]
+    // The first tower is the gentlest floor of any tale: the foes of its land share it with those
+    // of the garden at the foot of the towers.
+    const land = encounters[families.indexOf(name)]
+    // Wizards, the hardest of the old foes, are rarer there.
+    const own = loop || name === 'jardin' ? land : [...land, ...encounters[0].filter((foe) => !land.some((mine) => mine.key === foe.key))]
+      .map((foe) => (foe.key === 'H' && !loop ? { ...foe, weight: foe.weight / 2 } : foe))
     const guests = everyone.filter((foe) => !own.some((mine) => mine.key === foe.key))
     const invited = guests.map((foe) => [rnd(), foe]).sort((a, b) => a[0] - b[0]).slice(0, loop)
     const dealt = deck.length ? Array.from({ length: fresh }, (_, j) => deck[(t * fresh + j) % deck.length]) : []
@@ -46,14 +47,15 @@ export function plan(seed, loop = 0) {
       return aim ? { ...foe, up: aim.vertical, down: aim.vertical, side: aim.range } : foe
     })
   })
-  // Each tower beaten imposes one more twist on a stretch of the next, drawn after everything
-  // else so that the towers themselves stay as they were.
+  // Each tower after the first imposes its rule, dealt by the tale among those its land allows, on
+  // some stretches: one more for each tower beaten and at least two, never on all. The loom draws any
+  // of them. They are drawn after everything else so that the towers themselves stay as they were.
   const kinds = Object.keys(content.twists)
   const twists = Array(tramos).fill(null)
-  for (let left = Math.min(loop, tramos - 1); left > 0; ) {
+  for (let left = loop ? Math.min(Math.max(2, loop), tramos - 1) : 0; left > 0; ) {
     const tramo = Math.floor(rnd() * tramos)
     if (twists[tramo]) continue
-    twists[tramo] = kinds[Math.floor(rnd() * kinds.length)]
+    twists[tramo] = story.twist && content.twists[story.twist] ? story.twist : kinds[Math.floor(rnd() * kinds.length)]
     left--
   }
   // Higher towers mix more kinds at once and crowd the wider ledges.
@@ -62,14 +64,13 @@ export function plan(seed, loop = 0) {
   return { tramos, level: 2 * loop, families: names, tables, twists, variety, crowd }
 }
 
-// The first tower keeps the guardian of the original game. The others go through the new guardians
-// in an order of the seed, all of them before any comes back.
+// The tale deals a guardian to each tower and keeps the Weaver for the loom. A guardian missing from
+// the catalog gives way to one with a brain, or to the original one.
 export function guardian(seed, loop, catalog = content) {
-  const list = Object.keys(catalog.bosses).filter((key) => catalog.bosses[key].brain)
-  if (!loop || !list.length) return catalog.levels.run.finale.boss
-  const rnd = random((seed ^ 0x6a5d1e) >>> 0)
-  const order = list.map((key) => [rnd(), key]).sort((a, b) => a[0] - b[0]).map(([, key]) => key)
-  return order[(loop - 1) % order.length]
+  const key = chapter(seed, loop).boss
+  if (catalog.bosses[key] && (key === catalog.levels.run.finale.boss || catalog.bosses[key].brain)) return key
+  const list = Object.keys(catalog.bosses).filter((name) => catalog.bosses[name].brain)
+  return loop && list.length ? list[(loop - 1) % list.length] : catalog.levels.run.finale.boss
 }
 
 export function newRun(mode, seed = newSeed(), catalog = content, loop = 0, hero = 'llama') {
