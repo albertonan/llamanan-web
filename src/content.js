@@ -6,6 +6,19 @@ const finale = { rows: arena, spawn: [2, 1], background: 'cima', boss: 'boss', p
 // Five platform families, two stretches of 114 rows each.
 const families = ['jardin', 'pasarela', 'glaciar', 'caldera', 'santuario']
 
+const baseHero = {
+  skin: 'llama',
+  speed: 10,
+  jump: 21.7,
+  radius: 0.27,
+  attack: 'drop',
+  hitWidth: 0.82,
+  height: 1.34,
+  // Moves beyond the basic jump. No route may need them. The wings add the jump in the air.
+  airJumps: 0,
+  dash: { speed: 25, time: 0.14, cooldown: 0.8 },
+}
+
 // Definitions stay outside save files. Actors and shots only store their IDs.
 // Each animation uses the first row for right, the next for left.
 export const content = {
@@ -22,18 +35,10 @@ export const content = {
     },
   },
   heroes: {
-    llama: {
-      skin: 'llama',
-      speed: 10,
-      jump: 21.7,
-      radius: 0.27,
-      attack: 'drop',
-      hitWidth: 0.82,
-      height: 1.34,
-      // Moves beyond the basic jump. No route may need them. The wings add the jump in the air.
-      airJumps: 0,
-      dash: { speed: 25, time: 0.14, cooldown: 0.8 },
-    },
+    llama: baseHero,
+    brisa: { ...baseHero, speed: 11.6, form: 'lanza', hue: -115, unlock: ['kill', 30] },
+    cobre: { ...baseHero, extraLives: 2, form: 'rafaga', hue: 105, unlock: ['coin', 150] },
+    lucero: { ...baseHero, airJumps: 1, form: 'bumeran', hue: -65, unlock: ['win', 1] },
   },
   enemies: {
     E: {

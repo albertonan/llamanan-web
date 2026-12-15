@@ -1,5 +1,7 @@
+import { guide } from './guide.js'
 const words = {
   es: {
+    ...guide(false),
     practice: 'Práctica',
     easy: 'Fácil',
     normal: 'Normal',
@@ -36,8 +38,6 @@ const words = {
     death: 'Muertes',
     coin: 'Monedas',
     kill: 'Enemigos eliminados',
-    locked: 'Difícil bloqueado',
-    unlock: 'Gana una partida en Fácil o Normal para desbloquear este modo.',
     custom: 'Nivel de prueba',
     again: 'Volver a jugar',
     aim: 'Apuntar',
@@ -188,6 +188,7 @@ const words = {
     endRun: 'Terminar la partida',
   },
   en: {
+    ...guide(true),
     practice: 'Practice',
     easy: 'Easy',
     normal: 'Normal',
@@ -224,8 +225,6 @@ const words = {
     death: 'Deaths',
     coin: 'Coins',
     kill: 'Enemies defeated',
-    locked: 'Hard locked',
-    unlock: 'Win a game on Easy or Normal to unlock this mode.',
     custom: 'Test level',
     again: 'Play again',
     aim: 'Aim',

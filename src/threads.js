@@ -42,7 +42,7 @@ export const moth = (p, t) => ({ x: p.x < 0.5 || p.x > 15.5 ? p.x - p.dir * 1.1 
 export function nearest(g, x, y, range, facing = 0, skip) {
   let target, score = Infinity
   for (const e of g.boss ? [g.boss] : g.enemies) {
-    if (e === skip || e.y < g.camera - 0.5 || e.y > g.camera + 15.6) continue
+    if (e.faded || e === skip || e.y < g.camera - 0.5 || e.y > g.camera + 15.6) continue
     const dx = e.x - x, dy = e.y + (e === g.boss ? 1.25 : 0.75) - y
     const d = Math.hypot(dx, dy)
     if (d > range || (facing && (dx * facing < 0 || Math.abs(dy) > Math.abs(dx) * 0.6 + 0.5))) continue

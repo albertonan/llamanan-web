@@ -78,6 +78,8 @@
       </symbol>
     </svg>
     <div id="landscape" aria-hidden="true">
+      <canvas id="titleValley"></canvas>
+      <canvas id="vista" hidden></canvas>
       <div id="mascot"></div>
       <div id="lights"></div>
     </div>
@@ -97,6 +99,7 @@
     <main id="menu">
       <h1><img src="assets/title.svg" alt="LlamaNan" /></h1>
       <div class="choices">
+        <button class="box" id="heroes"></button>
         <div class="box selector">
           <button id="prev" data-label="previous">
             <svg><use href="#back" /></svg>
@@ -114,7 +117,7 @@
         </button>
         <div class="pair">
           <button class="box" id="stats">
-            <svg><use href="#bars" /></svg><span data-text="stats"></span>
+            <svg><use href="#bars" /></svg><span data-text="journal"></span>
           </button>
           <button class="box" id="edit">
             <svg><use href="#pencil" /></svg><span data-text="editor"></span>
@@ -141,6 +144,8 @@
             <ul id="powers" role="list" data-label="powers"></ul>
           </div>
         </div>
+        <progress id="ascent" max="100" value="0" data-label="tower" hidden></progress>
+        <div id="field" hidden><span></span><button id="compare"></button><button id="reroll"></button></div>
         <canvas id="canvas" width="640" height="800"></canvas>
         <div id="touch">
           <button class="box" data-key="left" data-label="left">

@@ -1,5 +1,9 @@
+import { titleValley } from './scenery.js'
+import { readSave, save } from './saves.js'
+import { available, roster, portrait, journal, cause, record, bonds } from './journal.js'
+import { combinations, canReroll, rerollCost, roomAt, gift } from './adventure.js'
 import { pair, sew, motifs, threads } from './threads.js'
-import { newGame, restore, modes, dt, step, arms, twist, most, sheet, worse } from './game.js'
+import { newGame, modes, dt, step, arms, twist, most, sheet, worse, reroll, takeGift, hearty } from './game.js'
 import { drawGame, loadImages } from './render.js'
 import { translate, label, fill, t } from './text.js'
 import { enableSound, song, sound } from './audio.js'
@@ -40,36 +44,37 @@ const data = { lang: 'es', sound: true, mode: 'normal', stats: {}, ...read('prof
 if (!modeKeys.includes(data.mode)) data.mode = 'normal'
 if (data.lang !== 'en') data.lang = 'es'
 data.stats = Object.fromEntries(statsKeys.map((k) => [k, Number(data.stats?.[k]) || 0]))
+if (!available(data.hero, data.stats)) data.hero = 'llama'
+data.history = Array.isArray(data.history) ? data.history.filter(h => h && t.heroNames[h.hero] && modeKeys.includes(h.mode) &&
+  ['lost', 'won', 'abandoned'].includes(h.result) && [h.tower,h.stage,h.seconds,h.kills,h.earned,h.seed].every(Number.isFinite)).slice(0,20) : []
+data.announced = Array.isArray(data.announced) ? data.announced : []
+data.feats = { ...data.feats }
+data.defeats = { ...data.defeats }
 const persist = () => write('profile', data)
-let saved = read('game')
-if (
-  !saved?.player ||
-  !modeKeys.includes(saved.mode) ||
-  saved.status !== 'playing' ||
-  ![
-    saved.player.hp,
-    saved.player.x,
-    saved.player.y,
-    saved.coins,
-    saved.goal,
-    saved.kills,
-    saved.elapsed,
-  ].every(Number.isFinite) ||
-  !['shots', 'items', 'enemies', 'floors'].every((k) => Array.isArray(saved[k]))
-)
-  saved = null
-if (saved) saved = restore(saved)
+function archive(g, result) {
+  record(data, g, result)
+  persist()
+}
+let saved = null, saveNotice
+try {
+  const loaded = readSave(localStorage, storageKey + 'game')
+  saved = loaded.state
+  saveNotice = loaded.notice
+} catch {
+  saveNotice = 'unavailable'
+}
 let game,
   editor,
   running = false,
   install,
   onClose,
   frameId
-const locked = () => data.mode === 'hard' && !data.stats.win
+
 
 function dialog(title, html, actions, close = () => {}) {
   $('heading').textContent = title
   $('info').innerHTML = html
+  $('info').scrollTop = 0
   $('actions').replaceChildren()
   actions.forEach(([text, fn], i) => {
     const button = document.createElement('button')
@@ -106,11 +111,14 @@ function updateMenu() {
   $('sound').innerHTML = icon(data.sound ? 'speaker' : 'mute')
   label($('sound'), data.sound ? t.mute : t.unmute)
   $('mode').textContent = t[data.mode]
-  $('lives').innerHTML = locked() ? icon('lock') : icon('heart') + '×' + modes[data.mode]
+  const hero = content.heroes[data.hero]
+  $('lives').innerHTML = icon('heart') + '×' + (modes[data.mode] + (hero.extraLives || 0))
+  $('heroes').innerHTML = portrait(data.hero) + '<span>' + t.heroes + ' · <strong>' + t.heroNames[data.hero] + '</strong></span>›'
+  $('mascot').style.filter = 'hue-rotate(' + (hero.hue || 0) + 'deg)'
   $('start').querySelector('span').textContent = saved ? t.resume : t.play
   $('start')
     .querySelector('use')
-    .setAttribute('href', locked() && !saved ? '#lock' : '#play')
+    .setAttribute('href', '#play')
 }
 function select(delta) {
   data.mode = modeKeys[(modeKeys.indexOf(data.mode) + delta + modeKeys.length) % modeKeys.length]
@@ -139,13 +147,31 @@ $('fullscreen').onclick = () => {
     : document.documentElement.requestFullscreen()
   change.catch(() => {})
 }
-$('stats').onclick = () =>
-  dialog(t.stats, statsKeys.map((key) => row(t[key], data.stats[key] || 0)).join(''), [[t.menu]])
+$('heroes').onclick = () => {
+  dialog(t.heroes, roster(data), [[t.menu]])
+  for (const button of $('info').querySelectorAll('[data-hero]')) {
+    button.onclick = () => {
+      if (!available(button.dataset.hero, data.stats)) return
+      data.hero = button.dataset.hero
+      persist()
+      modal.close()
+      updateMenu()
+    }
+  }
+}
+
+function diary() {
+  const tabs = ['book', 'medals', 'history']
+  dialog(t.journal, statsKeys.map(key => row(t[key], data.stats[key])).join(''),
+    [...tabs.map(page => [t[page], () => dialog(t[page], journal(data, page), [[t.backToMenu, diary]], diary)]), [t.menu]])
+}
+$('stats').onclick = diary
 
 function controls(back) {
   let html = row(t.move, '← → / A D') + row(t.jump, t.keys) + row(t.attack, 'X / F') +
     row(t.aim, 'I J K L') + row(t.pause, 'Esc / P')
   if (touch.matches) html = row(t.move, '← →') + row(t.jump, icon('up')) + row(t.attack, '<img width="34" src="assets/ataquellama.png" alt="">') + html
+  html += para(t.chooseKeys) + (touch.matches ? para(t.guideTouch) : '') + para(t.guideGame)
   const actions = [[back ? t.pause : t.menu, back]]
   if (!back && install)
     actions.push([
@@ -169,6 +195,8 @@ function view(screen) {
   $('stage').hidden = menu
   $('stage').classList.toggle('editing', edit)
   $('editor').hidden = !edit
+  $('field').hidden = true
+  if (screen !== 'game') $('vista').hidden = true
   if (!menu) {
     ctx.canvas.width = edit ? 640 : 256
     ctx.canvas.height = edit ? 800 : 320
@@ -194,22 +222,27 @@ $('try').onclick = () => start(newGame('practice', editor.map()))
 
 function storeGame(snapshot) {
   saved = snapshot
-  write('game', snapshot)
+  try {
+    save(localStorage, storageKey + 'game', snapshot)
+    return true
+  } catch {
+    $('notice').textContent = t.unavailable
+    return false
+  }
 }
 function fresh() {
-  if (locked()) return dialog(t.locked, para(t.unlock), [[t.menu]])
+  if (saved) archive(saved, 'abandoned')
   storeGame(null)
-  start(newRun(data.mode))
+  start(newRun(data.mode, undefined, content, 0, data.hero))
 }
 $('start').onclick = () => {
   if (!saved) return fresh()
-  const info = row(t.difficulty, t[saved.mode]) + towerRow(saved) + stageRow(saved) + row(t.coin, wallet(saved))
+  const info = row(t.heroes, t.heroNames[saved.hero]) + row(t.difficulty, t[saved.mode]) + towerRow(saved) + stageRow(saved) + row(t.coin, wallet(saved))
   dialog(t.saved, info, [
     [t.resume, () => start(saved)],
     [
-      t.newGame + ': ' + t[data.mode],
+      t.newGame + ' · ' + t.heroNames[data.hero] + ' · ' + t[data.mode],
       () => {
-        if (locked()) return fresh()
         dialog(t.newGame, para(t.confirm), [[t.newGame, fresh], [t.cancel]])
       },
     ],
@@ -217,6 +250,9 @@ $('start').onclick = () => {
 }
 function start(state) {
   game = state
+  $('vista').hidden = !game.grounds
+  lastEarned = game.earned || 0
+  checkpoint = false
   view('game')
   reach(game)
   hud()
@@ -257,14 +293,14 @@ const percent = (share) => Math.round(share * 100)
 // catalog, and jumps in the air and hits stopped are the rank itself.
 const amounts = {
   abanico: (rank) => 2 * rank,
-  fuerza: () => arms(game).damage,
+  fuerza: (rank, def, stat, state) => arms(state).damage,
   gotaza: (rank, def) => percent(def.size * rank),
-  mazo: (rank, def, stat) => (stat === 'rate' ? percent(def.wait ** rank - 1) : arms(game).damage),
+  mazo: (rank, def, stat, state) => (stat === 'rate' ? percent(def.wait ** rank - 1) : arms(state).damage),
   corazon: () => content.shop.heart.lives - (game.weave?.sewn.includes('ember') ? content.costs.ember : 0),
-  cristal: () => arms(game).damage,
+  cristal: (rank, def, stat, state) => arms(state).damage,
   pezunas: (rank, def) => percent(def.speed ** rank - 1),
   // The damage of a drop in a rage, whatever the lives left now.
-  furia: () => arms({ ...game, player: { ...game.player, hp: 0 } }).damage,
+  furia: (rank, def, stat, state) => arms({ ...state, player: { ...game.player, hp: 0 } }).damage,
 }
 // The number in what a power takes: speed lost, coins lost per hit, shots before the heat.
 const drawbacks = {
@@ -272,12 +308,14 @@ const drawbacks = {
   usura: (rank, def) => def.toll,
   fuelle: (rank, def) => def.heat,
 }
-function effect(name) {
-  const rank = game.powers?.[name]
+function effect(name, state = game) {
+  const rank = state.powers?.[name]
   const def = content.powers[name] || {}
+  if (name === 'alas' && content.heroes[state.hero].airJumps)
+    return fill(t.airJumps, { n: sheet(state).now.jumps })
   const line = t.effects[name]
   const tell = (text, stat) => {
-    const n = def.kills?.[rank - 1] ?? amounts[name]?.(rank, def, stat) ?? rank
+    const n = def.kills?.[rank - 1] ?? amounts[name]?.(rank, def, stat, state) ?? rank
     // A bigger drop also says how much speed it gives up.
     return fill(typeof text === 'string' ? text : form(n, text), { n, m: def.slow && percent(1 - def.slow ** rank) })
   }
@@ -324,6 +362,7 @@ function hud() {
 }
 // Tower, stretch and powers of a run. In the arena the guardian takes the place of the stretch.
 function strip() {
+  $('ascent').hidden = !game.offers || !!game.boss
   $('run').hidden = !game.offers
   if (!game.offers) {
     $('blanket').replaceChildren()
@@ -346,24 +385,35 @@ function strip() {
 function emblem(key) {
   return '<i class="motif" role="img" aria-label="' + t.threads[key][0] + '" style="--index:' + motifs.indexOf(key) + '"></i>'
 }
+let lastEarned = 0, checkpoint = false
 function event(name) {
   if (name === 'puerta') sound('poder')
   else sound(name)
-  if (!game.custom && counters.includes(name) && !(name === 'win' && game.mode === 'practice')) {
-    data.stats[name] = (data.stats[name] || 0) + 1
-    persist()
+  if (!game.custom) {
+    const gained = (game.earned || 0) - lastEarned
+    lastEarned = game.earned || 0
+    if (gained > 0) data.stats.coin += gained
+    const countEvent = counters.includes(name) && !(name === 'win' && game.mode === 'practice') && !(name === 'coin' && game.offers)
+    if (countEvent) data.stats[name]++
+    const foe = name === 'kill' ? game.fallen?.at(-1)?.type : name === 'win' ? game.boss?.type : null
+    if (foe) data.defeats[foe] = (Number(data.defeats[foe]) || 0) + 1
+    if (name === 'premio') data.feats.dare = true
+    if (name === 'poder' || name === 'premio') checkLinks()
+    if (gained || countEvent || foe || name === 'premio') persist()
   }
   if (['coin', 'hit', 'corazon', 'escudo', 'poder', 'puerta', 'tramo', 'boss', 'win'].includes(name)) hud()
   if (name === 'poder' || name === 'tramo' || name === 'boss' || name === 'reto') strip()
   if (name === 'boss') playMusic()
+  if (game.offers && ['tramo','poder','boss','puerta','reto'].includes(name)) checkpoint = true
 }
 // A run restarts from its first tower, on a new seed unless its own is given.
 function restart(seed) {
   if (game.custom) return start(newGame('practice', editor.map()))
   storeGame(null)
-  start(game.levelId === 'run' ? newRun(game.mode, seed) : newGame(game.mode, game.levelId, game.hero))
+  if (game.status === 'playing') archive(game, 'abandoned')
+  start(game.levelId === 'run' ? newRun(game.mode, seed, content, 0, game.hero) : newGame(game.mode, game.levelId, game.hero))
 }
-// The only descriptions in the game are in pause, for what is actually equipped.
+// Show the effects of the current equipment below any offers under consideration.
 function inventory() {
   const item = (image, name, line) => '<li>' + image + '<span><strong>' + name + '</strong><small>' + line + '</small></span></li>'
   // A motif tells what it gives and, on its own line, what it takes.
@@ -390,13 +440,14 @@ function stats() {
     return '<tr><th scope="row">' + t.sheet[key] + '</th><td>' + number(bare[key]) + '</td><td>' + number(now[key]) + tag + '</td></tr>'
   })
   return (
-    '<details class="sheet" open><summary>' + t.sheet.title + '</summary><table><thead><tr><td></td><th scope="col">' + t.sheet.base +
+    '<details class="sheet"><summary>' + t.sheet.title + '</summary><table><thead><tr><td></td><th scope="col">' + t.sheet.base +
     '</th><th scope="col">' + t.sheet.now + '</th></tr></thead><tbody>' + lines.join('') + '</tbody></table></details>'
   )
 }
 function summary(over) {
   return (
-    (over ? '' : inventory() + stats()) +
+    (game.offers ? row(t.heroes, t.heroNames[game.hero]) : '') +
+    (over ? (game.status === 'dead' ? row(t.by, cause(game.cause)) : '') : inventory() + bonds(game) + stats()) +
     towerRow(game) +
     stageRow(game) +
     (over && game.offers ? '' : row(t.coin, wallet(game))) +
@@ -409,7 +460,7 @@ function summary(over) {
 // Between two towers of a run: what the guardian left and what the next tower asks for. That tower
 // is already the saved game, so closing the dialog or the page loses nothing.
 function onward(next) {
-  const html = row(t.coin, '+' + game.purse)
+  const html = unlocks() + row(t.coin, '+' + game.purse)
   const actions = [
     [t.nextTower, () => start(next)],
     [t.endRun, ending],
@@ -418,6 +469,7 @@ function onward(next) {
 }
 // A run that could go on ends here by choice: the saved tower is given up for the summary.
 function ending() {
+  archive(game, 'won')
   storeGame(null)
   const actions = [
     [t.again, restart],
@@ -430,11 +482,9 @@ function finish() {
   const won = game.status === 'won'
   const next = won && !game.custom ? nextRun(game) : null
   if (!game.custom) storeGame(next)
-  if (next) {
-    reach(next)
-    return onward(next)
-  }
-  let html = summary(true)
+  if (next) return onward(next)
+  if (!game.custom) archive(game, won ? 'won' : 'lost')
+  let html = (game.custom ? '' : unlocks()) + summary(true)
   if (game.custom) html += para(t.custom)
   const exit = game.custom ? edit : home
   const actions = [
@@ -462,9 +512,122 @@ function pause() {
     pause()
   }
   actions.splice(3, 0, [data.sound ? t.mute : t.unmute, toggle])
-  dialog(t.pause, row(t.difficulty, game.custom ? t.custom : t[game.mode]) + summary(), actions, resume)
+  dialog(t.pause, previews() + row(t.difficulty, game.custom ? t.custom : t[game.mode]) + summary(), actions, resume)
 }
 $('pauseGame').onclick = pause
+
+function unlocks() {
+  const keys = Object.keys(content.heroes).filter(key => key !== 'llama' && available(key, data.stats) && !data.announced?.includes(key))
+  if (!keys.length) return ''
+  data.announced = [...(data.announced || []), ...keys]
+  persist()
+  return keys.map(key => row(t.newHero, t.heroNames[key])).join('')
+}
+function checkLinks() {
+  if (!data.feats.link && combinations(game).length) {
+    data.feats.link = true
+    persist()
+  }
+}
+
+function nearby() {
+  if (!game.picks || game.boss) return []
+  const room = roomAt(game)
+  return game.picks.filter(o => room ? o.tramo === room.tramo && o.pay !== 'reto'
+    : o.pay === 'reto' && Math.abs(o.y - game.player.y) < 5)
+}
+
+function preview(key) {
+  if (key === 'bolsa') return '+' + content.dares.purse * (game.loop + 1) + ' ' + t.coin
+  if (key === 'corazon') return t.heal + ' · +' + Math.min(hearty(game), Math.max(0, most(game) - game.player.hp))
+  const form = content.forms[key]
+  const next = form ? { ...game, form: key } : { ...game, powers: { ...game.powers, [key]: (game.powers[key] || 0) + 1 } }
+  const lines = [form ? t.forms[key] : effect(key, next)]
+  if (!form) lines.unshift(t.increase + ' · ' + next.powers[key])
+  if (form && game.form) lines.push(t.changing + ' ' + t[game.form])
+  if (form) for (const name of owned(game)) {
+    const loss = note(name, key)
+    if (loss) lines.push(t[name] + ' · ' + loss)
+  }
+  for (const link of combinations(next)) if (!combinations(game).includes(link)) lines.push('✦ ' + t.benefits[link])
+  return lines.join('\n')
+}
+function previews() {
+  const options = nearby()
+  if (!options.length) return ''
+  return '<ul class="notes">' + options.map(o => {
+    const cost = o.pay === 'reto' ? t[o.twist] + ' · ' + t.twists[o.twist] : o.price + ' ' + (o.pay === 'coins' ? t.coin : '♥')
+    const name = o.power === 'bolsa' ? t.coin : t[o.power]
+    return '<li>' + badge(o.power) + '<span><strong>' + name + '</strong><small>' + cost + '\n' + preview(o.power) + '</small></span></li>'
+  }).join('') + '</ul>'
+}
+function encounter() {
+  stop()
+  storeGame(game)
+  drawGame(ctx, game)
+  const s = game.sanctum
+  const { power, coins, lives } = gift(game, content)
+  const allowed = game.coins >= coins && game.player.hp > lives && !(power === 'corazon' && game.player.hp >= most(game))
+  const decline = () => {
+    Object.assign(s, { pending: false, declined: true })
+    storeGame(game)
+    resume()
+  }
+  const accept = () => {
+    if (!takeGift(game)) return decline()
+    data.feats.room = true
+    persist()
+    event('poder')
+    storeGame(game)
+    resume()
+  }
+  const actions = [[t.leaveGift, decline]]
+  if (allowed) actions.unshift([t.take, accept])
+  const name = power === 'bolsa' ? t.coin : t[power]
+  dialog(t.rooms[s.kind], row(name, lives ? '−1 ♥' : '−' + coins + ' ' + t.coin) +
+    para(preview(power)) + (allowed ? '' : para(t.noFunds)), actions, decline)
+}
+function refreshShop() {
+  if (!running || !canReroll(game)) return
+  if (!reroll(game)) return sound('caro')
+  event('poder')
+  storeGame(game)
+  fieldGuide()
+}
+$('reroll').onclick = refreshShop
+$('compare').onclick = pause
+const field = $('field'), message = field.querySelector('span')
+function fieldGuide() {
+  if (!game.offers || game.boss) { if (!field.hidden) field.hidden = true; return }
+  const p = game.player
+  const height = Math.min(100, Math.floor(100 * p.y / Math.max(1, game.height - 2)))
+  if ($('ascent').value !== height) $('ascent').value = height
+  const room = roomAt(game)
+  const f = game.festival
+  const options = nearby()
+  const door = !room && p.grounded && [...game.rooms, game.sanctum].find(r => r && r.y === p.y &&
+    (r.opened || r.kind !== 'secret') && Math.abs(p.x - (r.side < 0 ? 0 : game.width)) < 4)
+  let line = ''
+  if (options.length) {
+    const near = options.find(o => Math.abs(o.x - p.x) < 1.4)
+    line = near ? [near.twist && t[near.twist], near.power === 'bolsa' ? t.coin : t[near.power]].filter(Boolean).join(' → ') : t.stand
+  } else if (room && !room.used && !room.declined && room === game.sanctum) line = t.rooms[room.kind] + ' · ' + t.walk
+  else if (door) line = (door.side < 0 ? '← ' : '→ ') + (t.rooms[door.kind] || t.enter)
+  else if (f?.left > 0 && !room) line = t.festivals[f.kind] + ' · ' + Math.ceil(f.left) + ' s'
+  if (field.hidden !== !line) field.hidden = !line
+  if (!line) return
+  if (message.textContent !== line) message.textContent = line
+  if ($('compare').hidden !== !options.length) $('compare').hidden = !options.length
+  const refreshable = canReroll(game)
+  if ($('reroll').hidden !== !refreshable) $('reroll').hidden = !refreshable
+  if (options.length) {
+    const price = rerollCost(game)
+    const label = t.reroll + ' · ' + price
+    if ($('reroll').textContent !== label) $('reroll').textContent = label
+    if ($('reroll').disabled !== (game.coins < price)) $('reroll').disabled = game.coins < price
+    if ($('compare').textContent !== t.more) $('compare').textContent = t.more
+  }
+}
 
 const pressed = new Map()
 const input = { assist: true }
@@ -481,10 +644,16 @@ function choose() {
     const button = document.createElement('button')
     button.className = 'thread'
     button.style.setProperty('--silk', threads[key])
-    button.innerHTML = emblem(key) + '<b aria-hidden="true">' + (i + 1) + '</b>'
+    const [name, good, bad] = t.threads[key]
+    const after = { ...game, weave: { ...game.weave, sewn: [...game.weave.sewn, key] } }
+    const link = combinations(after).find(k => !combinations(game).includes(k))
+    button.innerHTML = '<span class="tapestry" aria-hidden="true">' + emblem(key) + '<b aria-hidden="true">' + (i + 1) +
+      '</b></span><strong>' + name + '</strong><small>' + good + '</small><small>' + bad + '</small>' +
+      (link ? '<small class="link">✦ ' + t.benefits[link] + '</small>' : '')
     button.onclick = () => {
       if (!sew(game, key)) return
       loom.close()
+      checkLinks()
       strip()
       storeGame(game)
       resume()
@@ -492,6 +661,9 @@ function choose() {
     }
     loom.append(button)
   }
+  const title = document.createElement('h2')
+  title.textContent = t.loom
+  loom.append(title)
   loom.showModal()
   loom.firstChild.focus()
 }
@@ -503,9 +675,9 @@ loom.oncancel = (e) => {
 loom.onkeydown = (e) => {
   if (e.repeat) return e.preventDefault()
   if (e.code === 'ArrowLeft' || e.code === 'KeyA') loom.firstChild.focus()
-  if (e.code === 'ArrowRight' || e.code === 'KeyD') loom.lastChild.focus()
+  if (e.code === 'ArrowRight' || e.code === 'KeyD') loom.children[1].focus()
   if (e.code === 'Digit1') loom.firstChild.click()
-  if (e.code === 'Digit2') loom.lastChild.click()
+  if (e.code === 'Digit2') loom.children[1].click()
 }
 
 let last, elapsed
@@ -519,6 +691,7 @@ function stop() {
   document.querySelectorAll('.pressed').forEach((el) => el.classList.remove('pressed'))
 }
 function resume() {
+  if (game.sanctum?.pending) return encounter()
   if (pair(game)) return choose()
   enableSound(data.sound)
   playMusic()
@@ -556,7 +729,13 @@ function frame(now) {
   }
   drawGame(ctx, game)
   if (game.status !== 'playing') return finish()
+  if (game.sanctum?.pending) return encounter()
   if (game.player.grounded && pair(game)) return choose()
+  if (checkpoint) {
+    checkpoint = false
+    storeGame(game)
+  }
+  fieldGuide()
   frameId = requestAnimationFrame(frame)
 }
 function background() {
@@ -590,6 +769,7 @@ function press(id, key) {
 }
 window.addEventListener('keydown', (e) => {
   if (modal.open || loom.open || e.altKey || e.ctrlKey || e.metaKey) return
+  if (running && e.code === 'KeyR' && !e.repeat) return refreshShop()
   if (running && keyboard[e.code]) {
     e.preventDefault()
     if (!e.repeat) press(e.code, keyboard[e.code])
@@ -655,6 +835,7 @@ for (const el of pads) {
   el.oncontextmenu = (e) => e.preventDefault()
 }
 
+titleValley($('titleValley'))
 for (let i = 0; i < 26; i++) {
   const light = document.createElement('i')
   light.style.cssText =
@@ -668,6 +849,7 @@ for (let i = 0; i < 26; i++) {
   $('lights').append(light)
 }
 updateMenu()
+if (saveNotice) $('notice').textContent = t[saveNotice]
 $('edit').disabled = true
 loadImages()
   .then(() => {
@@ -690,7 +872,7 @@ let outdated = false
 function refresh() {
   if (!outdated || game?.custom || !$('editor').hidden) return
   if (document.hidden) {
-    if (game?.status === 'playing') storeGame(game)
+    if (game?.status === 'playing' && !storeGame(game)) return
     location.reload()
   } else if (!game && !modal.open) location.reload()
 }

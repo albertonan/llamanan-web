@@ -1,13 +1,13 @@
 import { textures } from './src/content.js'
 
 const prefix = 'llamanan-' + self.registration.scope + '-'
-const version = prefix + '17'
+const version = prefix + '19'
 const files = [
   './',
   './index.html',
   './style.css',
   './manifest.webmanifest',
-  ...['app', 'content', 'game', 'level', 'editor', 'audio', 'text', 'render', 'parallax', 'enemies', 'generator', 'run', 'threads', 'wear', 'stall', 'bosses'].map(
+  ...['app', 'content', 'game', 'level', 'editor', 'audio', 'text', 'render', 'parallax', 'enemies', 'generator', 'run', 'threads', 'wear', 'stall', 'bosses', 'adventure', 'guide', 'journal', 'scenery', 'saves'].map(
     (n) => './src/' + n + '.js',
   ),
   ...[
@@ -35,7 +35,7 @@ const files = [
     'saltoboss',
     'tramo',
   ].map((n) => './audio/' + n + '.mp3'),
-  ...[...textures(), 'valle', 'icon-192', 'icon-512'].map((n) => './assets/' + n + '.png'),
+  ...[...textures(), 'icon-192', 'icon-512'].map((n) => './assets/' + n + '.png'),
   './assets/title.svg',
   './assets/jersey.woff2',
 ]

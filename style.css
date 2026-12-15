@@ -78,7 +78,7 @@ img {
   image-rendering: pixelated;
   position: fixed;
   inset: 0;
-  background: #231b5e url(assets/valle.png) center/100% 100% no-repeat;
+  background: #231b5e;
   z-index: -1;
 }
 #mascot {
@@ -853,9 +853,6 @@ canvas {
   :root {
     font-size: min(1.85vw, 2dvh);
   }
-  #landscape {
-    background-size: cover;
-  }
   #mascot {
     display: none;
   }
@@ -867,9 +864,6 @@ canvas {
   :root {
     font-size: min(3.55vw, 1.94dvh);
     --step: 3px;
-  }
-  #landscape {
-    background-position: 34% center;
   }
   #mascot {
     display: block;
@@ -1233,35 +1227,48 @@ canvas {
 #info .notes strong {
   color: #ffda69;
 }
-/* Two hanging pieces of woven wool. The images are the entire offer. */
+/* Keep the tapestry and its trade-off together at every width. */
 #loom {
-  --cloth: min(36vw, 29dvh, 168px);
-  width: max-content;
-  max-width: 100vw;
-  overflow: visible;
+  --cloth: min(32vw, 23dvh, 136px);
+  width: min(600px, 96vw);
+  max-height: 96dvh;
+  background: #1b1536f7;
+  border: 3px solid #9480d2;
+  padding: clamp(8px,2vw,18px);
 }
 #loom::backdrop {
-  background: radial-gradient(ellipse at center, #1d103986, #080620d9);
+  background: #080620d9;
   backdrop-filter: blur(2px);
 }
 #loom[open] {
-  display: flex;
-  align-items: start;
-  justify-content: center;
-  gap: calc(var(--cloth) * .25);
-  padding: 0 12px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0,1fr));
+  gap: 8px;
 }
-#loom:before {
-  content: '';
-  position: absolute;
-  top: 0;
-  inset-inline: -4px;
-  height: 9px;
-  border: 3px solid #180e28;
-  background: linear-gradient(#ffe49a 33%, #bf6534 33% 66%, #873849 66%);
-  box-shadow: -5px 0 #f6be57, 5px 0 #f6be57;
+#loom h2 {
+  grid-area: 1 / 1 / 2 / -1;
+  font-size: clamp(22px, 4dvh, 32px);
+  padding: 0;
 }
 .thread {
+  flex-direction: column;
+  justify-content: start;
+  gap: 7px;
+  white-space: normal;
+  padding: 5px;
+  font-size: clamp(18px, 3.2dvh, 24px);
+  border: 2px solid #524677;
+  background: #2a214a;
+}
+.thread strong { color: var(--silk); font-weight: normal }
+.thread small { line-height: 1.05; color: #e8fafa }
+.thread small + small { color: #ffb9ae }
+.thread .link { color: #ffda69 }
+.thread .tapestry {
+  display: grid;
+  place-items: center;
+  flex: none;
+
   --dark: color-mix(in srgb, var(--silk) 22%, #1c0c36);
   position: relative;
   width: var(--cloth);
@@ -1276,7 +1283,7 @@ canvas {
   animation: unfurl .3s steps(6) both;
   transform-origin: 50% 0;
 }
-.thread:before, .thread:after {
+.tapestry:before, .tapestry:after {
   content: '';
   position: absolute;
   inset: 9% 0 auto;
@@ -1284,7 +1291,7 @@ canvas {
   border-block: 3px solid var(--silk);
   background: conic-gradient(from 45deg, var(--silk) 25%, #241336 0 50%, var(--silk) 0 75%, #241336 0) 50% 50% / 20% 200%;
 }
-.thread:after {
+.tapestry:after {
   top: auto;
   bottom: 23%;
 }
@@ -1293,7 +1300,7 @@ canvas {
   filter: drop-shadow(0 5px #1e0f3860) drop-shadow(0 0 14px color-mix(in srgb,var(--silk) 55%,transparent));
   animation: float 2s steps(8) infinite;
 }
-.thread:last-child .motif {
+.thread:nth-child(2) .motif {
   animation-delay: -1s;
 }
 .thread b {
@@ -1304,7 +1311,8 @@ canvas {
 }
 .thread:focus-visible {
   outline: none;
-  filter: brightness(1.4);
+  border-color: var(--silk);
+  background: #403160;
 }
 .thread:focus-visible b {
   color: white;
@@ -1317,7 +1325,7 @@ canvas {
   50% { transform: translateY(-5px) }
 }
 @media (prefers-reduced-motion: reduce) {
-  .thread, .thread .motif { animation: none }
+  .tapestry, .thread .motif { animation: none }
 }
 
 /* Keep the inventory and resume button within reach even on small phones. */
@@ -1389,3 +1397,127 @@ canvas {
 #info .sheet .down {
   color: #ff8c8a;
 }
+
+#heroes {
+  height: 3.5rem;
+  color: var(--lav);
+  font-size: 1.6rem;
+  justify-content: space-around;
+}
+#heroes strong, .heroCard strong, .ledger strong { font-weight: normal; color: var(--yellow) }
+.portrait, .creature {
+  display: inline-block;
+  flex: none;
+  image-rendering: pixelated;
+  background-repeat: no-repeat;
+}
+.portrait {
+  height: 2em;
+  aspect-ratio: 26 / 38;
+  background-image: url(assets/llamaroto.png);
+  background-size: 800% 200%;
+  filter: hue-rotate(var(--hue));
+}
+#heroes .portrait { height: 2.8rem }
+.creature { width: 46px; height: 46px }
+.heroCard, .ledger li {
+  display: flex;
+  width: 100%;
+  gap: 12px;
+  align-items: center;
+  padding: 12px 8px;
+  border-bottom: 2px solid #4d3e7e;
+  color: var(--cream);
+  white-space: normal;
+  text-align: left;
+}
+.heroCard span, .ledger span { flex: 1 }
+.heroCard:disabled { opacity: .77 }
+.heroCard[aria-pressed=true] { border: 2px solid #7ae9cb; background: #1b3c4d }
+.ledger { padding: 0; margin: 0; list-style: none }
+.ledger li { color: var(--yellow) }
+#info .ledger small, .heroCard small { margin-top: 4px; line-height: 1.12 }
+#info h3 { font-weight: normal; margin: 12px 0 2px; color: #83f8e1 }
+#field {
+  position: absolute;
+  z-index: 2;
+  left: 0;
+  top: calc(var(--bar) + var(--strip));
+  width: 100%;
+  background: #1a1239ed;
+  color: #f9db8a;
+  font-size: clamp(15px, 4.5vw, 21px);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 6px;
+  pointer-events: none;
+}
+#field span { flex: 1; text-align: center }
+#field button {
+  background: #483879;
+  border: 2px solid #9c87dc;
+  color: var(--cream);
+  min-height: 38px;
+  padding: 3px 6px;
+  pointer-events: auto;
+}
+#field #reroll { color: var(--yellow) }
+@media not all and (max-height: 540px) and (orientation: landscape) {
+  dialog:not(#loom) .modal { display: flex; flex-direction: column; max-height: 91dvh }
+  #info { min-height: 0; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y }
+  #actions, h2 { flex: none }
+  #info .notes { max-height: none; overflow: visible }
+}
+@media (max-aspect-ratio: 6/5) {
+  #mascot { bottom: calc(50% + 11.7rem) }
+  #menu { gap: 1.8rem }
+}
+@media (max-height: 540px) and (orientation: landscape) {
+  #heroes { height: 4rem; font-size: 2rem }
+  #menu { gap: 1rem }
+  #loom { --cloth: min(14dvh,65px); padding: 5px }
+  .thread { gap: 3px; font-size: 18px }
+  .thread .tapestry { margin: 0 }
+  #field { font-size: 16px; flex-wrap: wrap }
+  #field:has(button:not([hidden])) span { flex-basis: 100% }
+  #field button { flex: 1 }
+}
+#titleValley {
+  position: absolute;
+  height: 100%;
+  width: 100%;
+}
+@media (max-aspect-ratio: 6/5) {
+  #titleValley { object-fit: cover; object-position: 17% center }
+}
+#actions button { white-space: normal }
+#vista {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max(100vw, 210dvh);
+  height: 100dvh;
+  opacity: .8;
+  background: #100e29;
+}
+#landscape:has(#vista:not([hidden])) { background: #100e29 }
+#landscape:has(#vista:not([hidden])) #titleValley { display:none }
+body.inStage #landscape:has(#vista:not([hidden])) { filter: brightness(.79) }
+#loom h2 { text-align: center }
+#info { scrollbar-width: thin; scrollbar-color: #9c87dc #241844; padding-inline: 5px }
+#ascent {
+  appearance: none;
+  border: none;
+  width: 100%;
+  height: 3px;
+  position: absolute;
+  z-index: 1;
+  background: #271f49;
+  color: #ffce58;
+  pointer-events: none;
+}
+#ascent::-webkit-progress-bar { background: #271f49 }
+#ascent::-webkit-progress-value { background: #ffce58 }
+#ascent::-moz-progress-bar { background: #ffce58 }
+.editing #ascent { display: none }

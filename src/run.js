@@ -1,6 +1,6 @@
 import { content } from './content.js'
 import { weave } from './threads.js'
-import { newGame } from './game.js'
+import { newGame, shields } from './game.js'
 import { encounters, generate, random } from './generator.js'
 
 // A run is a chain of generated towers. The seed makes it repeatable and stays in the saved game.
@@ -72,12 +72,17 @@ export function guardian(seed, loop, catalog = content) {
   return order[(loop - 1) % order.length]
 }
 
-export function newRun(mode, seed = newSeed(), catalog = content, loop = 0) {
+export function newRun(mode, seed = newSeed(), catalog = content, loop = 0, hero = 'llama') {
   const { twists, ...shape } = plan(seed, loop)
-  const g = newGame(mode, 'run', 'llama', catalog, { ...generate(tower(seed, loop), shape), seed, loop, twists })
+  const g = newGame(mode, 'run', hero, catalog, { ...generate(tower(seed, loop), shape), seed, loop, twists })
   // A few coins to start with, so that the first shop of a run is already a choice.
   g.weave = weave(random(seed ^ 0x7ab1ec39))
-  if (!loop) g.coins = catalog.shop.start || 0
+  if (!loop) {
+    g.coins = catalog.shop.start || 0
+    const chosen = catalog.heroes[hero]
+    g.player.hp += chosen.extraLives || 0
+    if (chosen.form) g.form = chosen.form
+  }
   g.guardian = guardian(seed, loop, catalog)
   return g
 }
@@ -85,12 +90,12 @@ export function newRun(mode, seed = newSeed(), catalog = content, loop = 0) {
 // The tower after a beaten boss: longer and harder, climbed with the lives, coins and powers already won.
 export function nextRun(g, catalog = content) {
   if (g.status !== 'won' || !g.offers) return null
-  const next = newRun(g.mode, g.seed, catalog, g.loop + 1)
+  const next = newRun(g.mode, g.seed, catalog, g.loop + 1, g.hero)
   const { coins, earned, kills, elapsed } = g
   Object.assign(next, { coins, earned, kills, elapsed, powers: { ...g.powers } })
   if (g.weave) next.weave = structuredClone(g.weave)
   for (const key of ['fangs', 'greed', 'form']) if (g[key]) next[key] = g[key]
-  Object.assign(next.player, { hp: g.player.hp, shield: g.powers.escudo || 0 })
+  Object.assign(next.player, { hp: g.player.hp, shield: shields(next) })
   return next
 }
 

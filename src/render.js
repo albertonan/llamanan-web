@@ -1,3 +1,5 @@
+import { vista } from './scenery.js'
+import { roomAt } from './adventure.js'
 import { threads, has, moth } from './threads.js'
 import { prepareBackdrop, drawBackdrop } from './parallax.js'
 import { content, clipFrame, clipSheet, textures, tileStyle } from './content.js'
@@ -136,7 +138,7 @@ const weather = {
 }
 function chamber(ctx, g) {
   const name = g.grounds[g.tramo]
-  const [wash, dark, wool, gold] = weather[name]
+  const [wash, , , gold] = weather[name]
   const t = g.elapsed
   ctx.fillStyle = wash
   ctx.fillRect(0, 0, width, height)
@@ -144,42 +146,7 @@ function chamber(ctx, g) {
     ctx.fillStyle = color
     ctx.fillRect(Math.round(x), Math.round(y), w, h)
   }
-  // Motifs repeat with the wall, on opposite sides of the arch.
   const offset = Math.round(g.camera * 20 / 3)
-  for (const side of [0, 1]) {
-    const x = side ? 233 : 23
-    const y = (offset + 110 + side * 111 + g.seed % 59) % 340 - 100
-    rect('#160e33', x - 15, y, 31, 4)
-    rect(wool, x - 15, y + 1, 31, 1)
-    for (const d of [-1, 1]) rect(gold, x + d * 15 - 1, y, 3, 3)
-    rect(dark, x - 11, y + 3, 23, 49)
-    for (let k = 0; k < 6; k++) rect(dark, x - 11 + 2*k, y + 52 + k*2, 23 - 4*k, 2)
-    for (const d of [-1, 1]) {
-      rect(wool, x + 9 * d, y + 3, 1, 49)
-      for (let i = 0; i < 10; i++) {
-        const half = Math.floor(i * .83)
-        for (const sign of [-1, 1]) rect(wool, x + sign * half, y + 26 + d * (10 - i), 1, 2)
-        rect(wool, x + d * (9 - i), y + 51 + i, 1, 2)
-      }
-    }
-    for (const row of [y + 8, y + 44]) {
-      rect(wool, x - 9, row, 19, 1)
-      for (let i = -6; i <= 6; i += 6) rect(gold, x + i - 1, row - 1, 3, 3)
-    }
-    rect(gold, x - 1, y + 22, 3, 9)
-    rect(gold, x - 3, y + 25, 7, 3)
-    rect(dark, x, y + 26, 1, 1)
-    rect(gold, x, y + 62, 1, 6)
-    rect(wool, x - 1, y + 67, 3, 5)
-    if (name === 'jardin') {
-      for (let k = 0; k < 21; k++) {
-        const u = x + (side ? 13 : -13) + 2 * Math.sin(k / 2)
-        rect('#215053', u, y + 4 * k, 1, 5)
-        rect(k % 2 ? '#438369' : '#2b6860', u - (k%2 ? 4 : 0), y + 4*k, 5, 3)
-        if (!(k % 5)) rect(gold, u - 1, y + 4*k + 2, 2, 2)
-      }
-    }
-  }
   for (let i = 0; i < 22; i++) {
     const rising = name === 'caldera' || name === 'santuario'
     const y = ((i*73 + offset*2 + t * (rising ? -1 : 1) * (10 + i%5 * 5)) % height + height) % height
@@ -435,7 +402,8 @@ function blanket(ctx, g, sx, sy) {
 }
 
 function backdrop(ctx, g) {
-  drawBackdrop(ctx, backdrops[g.background], g)
+  if (g.grounds) vista(ctx, g)
+  else drawBackdrop(ctx, backdrops[g.background], g)
   if (g.grounds && !g.boss) chamber(ctx, g)
   const x = Math.round((16 * g.player.x) / g.width)
   // Two depths of drifting dust, snapped to the same grid as the characters.
@@ -491,15 +459,16 @@ export function drawGame(ctx, g, catalog = content) {
   for (let i = Math.ceil(camera); i <= camera + 17; i++) {
     if (g.floors[i]) ledge(ctx, g.floors[i], sy(i), i, offset, tileStyle(tiles, i - 1), t)
   }
-  for (const room of g.rooms || []) {
+  for (const room of g.sanctum ? [...g.rooms, g.sanctum] : g.rooms || []) {
     if (room.kind === 'secret' && !room.opened) continue
     const x = sx(room.side < 0 ? 0 : g.width), y = sy(room.y)
     if (y < 0 || y > height + 60) continue
     doorway(ctx, room, x, y, t, room.opened ? 0.1 : catalog.shop.knock)
+    if (room === g.sanctum && !room.used) icon(ctx, { forge: 'mazo', spring: 'corazon', bargain: 'bolsa' }[room.kind], x - room.side * 11, y - 51, t, catalog)
     if (room.price && !room.opened) tag(ctx, x - room.side * 10, y - 51, room.price, room.kind === 'lives', admits(g, room))
   }
   if (g.inside !== undefined) {
-    const room = g.rooms[g.inside]
+    const room = roomAt(g)
     stall(ctx, room, sx(room.side < 0 ? -9 : g.width + 9), sy(room.y), t, sx(p.x))
   }
   if (g.chest) {
@@ -670,7 +639,12 @@ export function drawGame(ctx, g, catalog = content) {
   }
   if (g.inside !== undefined) ctx.restore()
   if (g.weave?.sewn.length) blanket(ctx, g, sx, sy)
-  const llama = catalog.skins[catalog.heroes[g.hero].skin]
+  const hero = catalog.heroes[g.hero]
+  const llama = catalog.skins[hero.skin]
+  if (hero.hue) {
+    ctx.save()
+    ctx.filter = 'hue-rotate(' + hero.hue + 'deg)'
+  }
   const [action, time] = pose(p, p.grounded ? (p.vx ? 'run' : 'idle') : p.vy > 0 ? 'jump' : 'fall', t, t, llama)
   actor(
     ctx,
@@ -682,6 +656,24 @@ export function drawGame(ctx, g, catalog = content) {
     sy(p.y),
     p.immune > 0 && Math.floor(t * 14) % 2,
   )
+  if (hero.hue) {
+    ctx.restore()
+    const x = Math.max(13, Math.min(243, sx(p.x))), y = sy(p.y) - 30
+    ctx.save()
+    ctx.translate(x,y)
+    ctx.scale(p.dir,1)
+    if (g.hero === 'brisa') {
+      ctx.fillStyle = '#86fbe6'
+      for (let i=0;i<5;i++) ctx.fillRect(-i*2-1,-3-i,4,2)
+    } else if (g.hero === 'cobre') {
+      ctx.fillStyle = '#722c42'
+      ctx.fillRect(-3,-2,15,3)
+      ctx.fillStyle = '#ffcb45'
+      ctx.fillRect(-2,-3,13,2)
+      ctx.fillRect(4,-5,3,5)
+    } else sparkle(ctx, 3,-11+Math.round(Math.sin(t*4)), '#9ce7ff')
+    ctx.restore()
+  }
   if (g.weave?.sewn.length) {
     const x = Math.max(13, Math.min(243, sx(p.x))) - p.dir * 5, y = sy(p.y) - 12
     ctx.fillStyle = '#481e45'
@@ -692,6 +684,15 @@ export function drawGame(ctx, g, catalog = content) {
     }
     ctx.fillStyle = '#ffe08a'
     ctx.fillRect(x-4, y+1, 9, 1)
+  }
+  if (g.festival?.left > 0 && g.inside === undefined) {
+    const colors = { snow: '#8deaff', gold: '#ffc34c', haste: '#ffa6e3' }
+    for (let j = 0; j < 5; j++) {
+      const a = j * Math.PI * .4 + t * 3
+      const x = Math.round(sx(p.x)+Math.cos(a)*25), y = Math.round(sy(p.y)-15+Math.sin(a)*26)
+      if (j === 0) sparkle(ctx,x,y,colors[g.festival.kind])
+      else { ctx.fillStyle = colors[g.festival.kind]; ctx.fillRect(x,y,2,2) }
+    }
   }
   // Embers rise from under a llama that lingers on hot ground, thicker as the burn gets near.
   if (p.still > 0.6) {

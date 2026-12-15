@@ -1,6 +1,9 @@
 // The same striped cloth marks the small doorway and the awning inside.
 const ink = '#180f29', gold = '#ffb749', cream = '#fff2a1'
 function palette(room) {
+  if (room.kind === 'spring') return ['#204477', '#49d1ee']
+  if (room.kind === 'forge') return ['#8b2f3e', '#ff9141']
+  if (room.kind === 'bargain') return ['#6b2375', '#df63a4']
   if (room.kind === 'lives') return ['#7f2046', '#e6365b']
   if (room.kind === 'coins') return ['#863346', '#eb7434']
   if (room.kind === 'secret') return ['#4c2473', '#a660da']
