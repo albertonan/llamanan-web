@@ -72,14 +72,35 @@ export function sparks(g, x, y, key, count, speed, damage = 1) {
   }
 }
 
-// Only the llama's own discharge can seek a second target.
+// The nearest foe close to a line: from x, y along the angle heading, within range and at most
+// cone radians off it. Threads may bend a drop a little, never choose a target behind it: the
+// player aims, the motif helps.
+export function ahead(g, x, y, heading, range, cone) {
+  let target, score = Infinity
+  for (const e of g.boss ? [g.boss] : g.enemies) {
+    if (e.faded || e.latched || e.y < g.camera - 0.5 || e.y > g.camera + 15.6) continue
+    const dx = e.x - x, dy = e.y + (e === g.boss ? 1.25 : 0.75) - y
+    const d = Math.hypot(dx, dy)
+    let off = Math.abs(Math.atan2(dy, dx) - heading)
+    if (off > Math.PI) off = 2 * Math.PI - off
+    if (d > range || off > cone) continue
+    const cost = d * (1 + off)
+    if (cost < score) {
+      score = cost
+      target = { x: e.x, y: y + dy }
+    }
+  }
+  return target
+}
+
+// Only the llama's own discharge can seek a second target. A mirror, not a homing shot: the drop
+// comes back off the wall at the reflected angle and only bends towards a foe ahead of it.
 export function rebound(g, shot) {
   if (shot.enemy || (shot.thread && shot.thread !== 'eye') || shot.bounced || !has(g, 'sun') || (shot.x > 0 && shot.x < g.width)) return
   shot.x = shot.x <= 0 ? 0 : g.width
   shot.bounced = true
-  const speed = Math.hypot(shot.vx, shot.vy || 0)
-  const target = nearest(g, shot.x, shot.y, 13)
-  if (target) steer(shot, target, speed)
-  else shot.vx *= -1
+  shot.vx *= -1
+  const target = ahead(g, shot.x, shot.y, Math.atan2(shot.vy || 0, shot.vx), 9, 0.5)
+  if (target) steer(shot, target, Math.hypot(shot.vx, shot.vy || 0))
   shot.thread = 'sun'
 }

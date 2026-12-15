@@ -47,6 +47,10 @@ const kinds = {
   F: { grounded: true, down: 2, up: 2, side: 2 },
   X: { grounded: false, down: 6, up: 1, side: 4 },
   J: { grounded: true, down: 4, up: 4, side: 5 },
+  // The pests: the fly darts within 4.5 cells, the wasp dives 5 rows, the mosquito lunges 3.2 cells.
+  Y: { grounded: false, down: 5, up: 4, side: 4.5 },
+  W: { grounded: false, down: 5, up: 1, side: 4 },
+  D: { grounded: false, down: 3, up: 3, side: 3.2 },
 }
 // Rows a zone may span. A walker with no zone only threatens its own ledge and an unknown flyer
 // the three rows under it.

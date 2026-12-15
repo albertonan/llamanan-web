@@ -374,6 +374,41 @@ function tells(ctx, e, def, x, y, sx, sy, t) {
         sparkle(ctx, sx(e.leap.x), sy(e.leap.y) - 4, '#8be975')
       }
       break
+    // The pests mark their spot for as long as the tell lasts. Their bodies sit 12 pixels up.
+    case 'fly':
+      if (e.phase === 'tell') {
+        dots(ctx, x, y - 12, sx(e.spot.x), sy(e.spot.y) - 12, blink ? '#e4edff' : '#70dcff', 4)
+        sparkle(ctx, sx(e.spot.x), sy(e.spot.y) - 12, '#70dcff')
+        // Buzz lines on both sides.
+        ctx.fillStyle = '#e4edff'
+        for (const d of [-1, 1]) ctx.fillRect(x + d * (8 + blink), y - 16 + 2 * blink, 2, 1)
+      }
+      break
+    case 'wasp':
+      if (e.phase === 'tell') {
+        // The zigzag it is about to fly, drawn as it will be flown.
+        const { from, spot } = e, dx = spot.x - from.x, dy = spot.y - from.y, far = Math.hypot(dx, dy) || 1
+        ctx.fillStyle = blink ? '#ffd143' : '#ff9733'
+        for (let k = 1; k < 24; k++) {
+          const s = k / 24, side = def.swing * (2 / Math.PI) * Math.asin(Math.sin(Math.PI * def.zags * s))
+          ctx.fillRect(Math.round(sx(from.x + dx * s - (dy / far) * side)) - 1, Math.round(sy(from.y + dy * s + (dx / far) * side)) - 13, 2, 2)
+        }
+        sparkle(ctx, sx(spot.x), sy(spot.y) - 12, '#ff5d5a')
+      }
+      break
+    case 'mosquito':
+      if (e.phase === 'tell') {
+        dots(ctx, x, y - 12, sx(e.spot.x), sy(e.spot.y) - 12, blink ? '#ff91b6' : '#cc508e', 4)
+        sparkle(ctx, sx(e.spot.x), sy(e.spot.y) - 12, '#ff5d5a')
+      } else if (e.latched) {
+        // The drops it has drunk swell in a row over it, and a hint to jump.
+        for (let k = 0; k < def.sips; k++) {
+          ctx.fillStyle = k < e.drunk ? '#da2b51' : '#55233a'
+          ctx.fillRect(x - 5 + k * 4, y - 26, 3, 3)
+        }
+        if (blink) sparkle(ctx, x, y - 32, '#fffbea')
+      }
+      break
   }
 }
 
@@ -382,7 +417,8 @@ const guardianOpen = {
   queen: (b) => b.phase === 'floor',
   golem: (b, g) => g.elapsed < (b.glow ?? 0),
   greatbell: (b) => b.phase !== 'peal',
-  hawkking: (b) => b.phase === 'stoop' || b.y < 5.5,
+  hawkking: (b) => b.phase === 'stoop' || b.phase === 'stuck' || b.y < 5.5,
+  spectre: (b) => b.phase !== 'cast',
 }
 
 // What each new guardian is about to do, drawn where it will land.
@@ -397,7 +433,14 @@ function guardianTells(ctx, g, b, def, x, y, sx, sy, t) {
     }
   } else if (def.brain === 'golem') {
     if (b.phase === 'stamp' && !b.fired) dots(ctx, 0, y - 2, width, y - 2, blink ? '#ff9733' : '#ff5d5a', 6)
-    if (g.elapsed < (b.glow ?? 0)) ring(ctx, x, y - 24, 1.1, '#fff693', 2, 24)
+    if (g.elapsed < (b.glow ?? 0)) ring(ctx, x, y - Math.round(24 * (def.scale || 1)), 1.1, '#fff693', 2, 24)
+    // Where the rocks of the quake will land.
+    if (b.phase === 'quake' && !b.fired && b.rocks)
+      for (const rx of b.rocks) {
+        const fx = sx(rx), fy = sy(1)
+        dots(ctx, fx - 9, fy - 2, fx + 9, fy - 2, blink ? '#ff9733' : '#ff5d5a', 3)
+        sparkle(ctx, fx, fy - 8, '#ff9733')
+      }
   } else if (def.brain === 'hawkking') {
     if (b.phase === 'aim' && b.spot) {
       dots(ctx, x, y - 20, sx(b.spot.x), sy(b.spot.y) - 6, '#ffd143')
@@ -424,6 +467,12 @@ function guardianTells(ctx, g, b, def, x, y, sx, sy, t) {
     if (b.spot) {
       ring(ctx, sx(b.spot.x), sy(b.spot.y + 1), 0.9, blink ? '#c3f5ff' : '#7987bc', 2, 20)
     }
+    // While it casts, the orbs it gathers circle it as a shield.
+    if (b.phase === 'cast')
+      for (let i = 0; i < 5; i++) {
+        const a = t * 4 + (i * 2 * Math.PI) / 5
+        sparkle(ctx, Math.round(x + Math.cos(a) * 18), Math.round(y - 22 + Math.sin(a) * 16), blink ? '#c3f5ff' : '#a7f0ff')
+      }
   }
 }
 
@@ -651,7 +700,8 @@ export function drawGame(ctx, g, catalog = content) {
   for (const e of g.enemies) {
     const x = sx(e.x),
       y = sy(e.y)
-    if (y < 0 || y > height + 40 || x < -10 || x > width + 10) continue
+    // A clinging mosquito is drawn over the llama, after it.
+    if (y < 0 || y > height + 40 || x < -10 || x > width + 10 || e.latched) continue
     const def = catalog.enemies[e.type]
     const skin = catalog.skins[def.skin]
     const clock = g.entered ?? t
@@ -709,7 +759,16 @@ export function drawGame(ctx, g, catalog = content) {
     const down = b.down !== undefined
     if (down) ctx.globalAlpha = Math.max(0, 1 - b.down / 1.2)
     const [action, time] = pose(b, 'run', t, t, look)
-    if (ctx.globalAlpha > 0 && (b.hit <= 0 || Math.floor(t * 24) % 2)) actor(ctx, look, b, action, time, x, y)
+    if (ctx.globalAlpha > 0 && (b.hit <= 0 || Math.floor(t * 24) % 2)) {
+      // Each guardian has its own size: the sheet is scaled from the feet.
+      if (def.scale && def.scale !== 1) {
+        ctx.save()
+        ctx.translate(x, y)
+        ctx.scale(def.scale, def.scale)
+        actor(ctx, look, b, action, time, 0, 0)
+        ctx.restore()
+      } else actor(ctx, look, b, action, time, x, y)
+    }
     ctx.globalAlpha = 1
     if (down) {
       if (b.down < 1.6) for (let i = 0; i < 8; i++) sparkle(ctx, x - 16 + ((i * 37) % 33), y - 8 - ((b.down * 60 + i * 13) % 60), '#fff1b0')
@@ -761,6 +820,13 @@ export function drawGame(ctx, g, catalog = content) {
     } else sparkle(ctx, 3,-11+Math.round(Math.sin(t*4)), '#9ce7ff')
     ctx.restore()
   }
+  for (const e of g.enemies) {
+    if (!e.latched) continue
+    const def = catalog.enemies[e.type], skin = catalog.skins[def.skin]
+    const [action, time] = pose(e, 'run', g.entered ?? t, g.entered ?? t, skin)
+    actor(ctx, skin, e, action, time, sx(e.x), sy(e.y))
+    tells(ctx, e, def, sx(e.x), sy(e.y), sx, sy, t)
+  }
   if (g.weave?.sewn.length) {
     const x = Math.max(13, Math.min(243, sx(p.x))) - p.dir * 5, y = sy(p.y) - 12
     ctx.fillStyle = '#481e45'
@@ -808,7 +874,7 @@ export function drawGame(ctx, g, catalog = content) {
   for (const e of g.fallen || []) {
     const age = t - e.at
     if (age >= .38) continue
-    const colors = { E: '#ffac74', M: '#dd89ff', H: '#89c2ff', B: '#7ef892', S: '#f5ae81', P: '#8be975', T: '#70dcff', A: '#ff9733', Q: '#ffd143', G: '#40bd72', R: '#c3f5ff', V: '#dc9cff', K: '#ffd143', N: '#e4edff', U: '#abbcea', Z: '#7987bc', F: '#ff5d5a', X: '#b976f1', J: '#d7ff83' }
+    const colors = { E: '#ffac74', M: '#dd89ff', H: '#89c2ff', B: '#7ef892', S: '#f5ae81', P: '#8be975', T: '#70dcff', A: '#ff9733', Q: '#ffd143', G: '#40bd72', R: '#c3f5ff', V: '#dc9cff', K: '#ffd143', N: '#e4edff', U: '#abbcea', Z: '#7987bc', F: '#ff5d5a', X: '#b976f1', J: '#d7ff83', Y: '#70dcff', W: '#ffd143', D: '#ff91b6' }
     for (let i = 0; i < 9; i++) {
       const r = 3 + age * (36 + (i%3)*22)
       ctx.fillStyle = age < .07 ? '#fff5cb' : colors[e.type] || '#ffabc2'

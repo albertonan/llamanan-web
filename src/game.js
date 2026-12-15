@@ -1,7 +1,7 @@
 import { linked, excursions, celebrate, festive, roomAt, gift, canReroll, rerollCost } from './adventure.js'
 import { platforms, tower } from './level.js'
 import { content } from './content.js'
-import { has, nearest, steer, sparks, rebound, moth } from './threads.js'
+import { has, nearest, ahead, steer, sparks, rebound, moth } from './threads.js'
 import { attackArea, brains, landing } from './enemies.js'
 import { random } from './generator.js'
 import { brains as guardians } from './bosses.js'
@@ -126,10 +126,18 @@ export function sheet(g, catalog = content) {
     const attack = arms(g, catalog)
     const form = catalog.forms?.[attack.form]
     const round = (x, n = 10) => Math.round(x * n) / n
+    const rate = (form?.burst || 1) / attack.wait
+    const drops = (1 + 2 * attack.count) * (form?.pellets || 1) * (form?.burst || 1)
     return {
+      // Everything a llama deals in a second against a crowd, as an estimate: the drops, the eye's
+      // third drop, the moth, the chain of the storm, the stars of the moon, the blast of a burst and
+      // the reach of a lance. Without it the extras of the blanket and the forms never showed, only
+      // what they cost.
+      power: round(dps(g, catalog, attack, form, rate, drops)),
+      extras: extras(g, form),
       damage: attack.damage,
-      rate: round((form?.burst || 1) / attack.wait, 100),
-      drops: (1 + 2 * attack.count) * (form?.pellets || 1) * (form?.burst || 1),
+      rate: round(rate, 100),
+      drops,
       shot: round(attack.speed),
       size: Math.round(attack.size * 100),
       run: round(hero.speed * legs(g, catalog)),
@@ -143,6 +151,23 @@ export function sheet(g, catalog = content) {
   }
   return { now: figures(g), bare: figures({ ...g, player: { ...g.player, slow: 0, rush: 0 }, powers: {}, form: null, weave: g.weave && { ...g.weave, sewn: [] } }) }
 }
+// The figures behind sheet().power. Shots against a crowd: a burst wounds some two foes, a lance
+// goes through some two, the fan and the pellets count each drop. The eye adds one damage to one
+// shot in three, the storm one wound per hit, the moth one wound each time it fires, the moon a pair
+// of stars every couple of seconds, and the thorn and the ember a share of a wound per kill.
+function dps(g, catalog, attack, form, rate, drops) {
+  const crowd = form?.radius ? 2 : form?.pierce ? 1.8 : 1
+  let hit = attack.damage + (has(g, 'eye') ? 1 / 3 : 0) + (has(g, 'storm') ? 1 : 0)
+  let total = rate * drops * hit * crowd
+  if (has(g, 'moth')) total += 1 / (linked(g, 'pollen') ? 0.5 : 0.85)
+  if (has(g, 'moon')) total += 1
+  if (has(g, 'thorn')) total += 0.6 * Math.min(1, rate)
+  if (has(g, 'ember') || has(g, 'bell')) total += 0.4
+  if (has(g, 'sun')) total += 0.25 * rate * drops * attack.damage
+  return total
+}
+// How many sources of damage beyond the plain drop the llama carries: the motifs that wound and the form.
+const extras = (g, form) => ['moth', 'storm', 'thorn', 'moon', 'eye', 'sun', 'ember', 'bell'].filter((key) => has(g, key)).length + (form ? 1 : 0)
 // Figures where less is better.
 export const worse = ['harm', 'price', 'fine']
 
@@ -322,7 +347,9 @@ export function newGame(mode, level = 'tower', hero = 'llama', catalog = content
     Object.assign(g, { tramo: 0, powers: {}, picks: [], offered: 0, earned: 0, twists: [...(built.twists || [])] })
     const tough = (1 + g.loop * catalog.loops.health) * steep(g, catalog, 'health')
     for (const e of g.enemies) {
-      e.vitality = e.hp = Math.round((catalog.enemies[e.type].runHealth ?? e.hp) * tough)
+      // The frail pests stay frail: the higher towers do not toughen them.
+      const def = catalog.enemies[e.type]
+      e.vitality = e.hp = def.frail ? e.hp : Math.round((def.runHealth ?? e.hp) * tough)
     }
     mark(g, catalog)
     g.rooms = sideRooms(g, catalog)
@@ -496,14 +523,14 @@ function fire(g, actor, id, dir, catalog, emit) {
 // Share of the jump that a heavy or a floaty curse leaves.
 const lift = (p, catalog) => (p.heavy > 0 ? catalog.effects.heavy.jump : 1) * (p.drift > 0 ? catalog.effects.drift.jump : 1)
 
-// A sting of poison: a quarter of a life, without blinking.
-function sting(g, emit, catalog) {
+// A sting of poison, or a sip of a mosquito: a share of a life, without blinking.
+function sting(g, emit, catalog, source = 'veneno') {
   const p = g.player
-  p.hp = Math.max(0, p.hp - catalog.effects.chip.veneno)
-  g.hazardHit = { at: g.elapsed, source: 'veneno' }
+  p.hp = Math.max(0, p.hp - catalog.effects.chip[source])
+  g.hazardHit = { at: g.elapsed, source }
   emit('hit')
   if (p.hp <= 0) {
-    g.cause = 'veneno'
+    g.cause = source
     g.status = 'dead'
     emit('death')
   }
@@ -683,7 +710,9 @@ function move(g, input, emit, catalog) {
     }
     if (has(g, 'moth') && !(p.moth > g.elapsed)) {
       const pet = moth(p, g.elapsed)
-      const aim = nearest(g, pet.x, pet.y, 9)
+      // The moth fires where the llama looks, not wherever a foe happens to be.
+      const look = input.aimX || input.aimY ? Math.atan2(input.aimY || 0, input.aimX || 0) : p.dir > 0 ? 0 : Math.PI
+      const aim = ahead(g, pet.x, pet.y, look, 9, 0.6)
       if (aim) {
         const shot = { ...pet, type: 'drop', enemy: false, thread: 'moth', ttl: 0.85, damage: 1 }
         steer(shot, aim, 15)
@@ -1138,7 +1167,8 @@ const actorId = (g, e) => e.id ??= (g.lastActor = (g.lastActor || 0) + 1)
 function wound(g, i, damage, emit, catalog, collateral = false) {
   const p = g.player
   const e = g.enemies[i]
-  if (e.faded) return false
+  // A clinging mosquito rides out of reach.
+  if (e.faded || e.latched) return false
   const intact = e.hp === e.vitality
   e.hp -= damage
   if (e.hp > 0) {
@@ -1314,6 +1344,7 @@ function guards(g, emit, catalog) {
     catalog,
     fire: (actor, id, dir) => fire(g, actor, id, dir, catalog, emit),
     hurt: () => hurt(g, emit, catalog, null, active),
+    sip: () => sting(g, emit, catalog, active),
   }
   for (const e of g.enemies) {
     if (Math.abs(e.y - p.y) > 16 || Math.abs(e.x - p.x) > 16) continue
@@ -1347,8 +1378,12 @@ function guards(g, emit, catalog) {
     const dx = p.x - e.x
     if (e.tongue > 0 && area(p.x, p.y + 0.68)) hurt(g, emit, catalog, null, e.type)
     if (Math.abs(p.y - e.y) > def.reach) continue
-    // A faded soul passes through the llama.
-    if (Math.abs(dx) < def.contact && !e.faded) hurt(g, emit, catalog, null, e.type)
+    // A faded soul passes through the llama. A brain may answer a touch its own way.
+    if (Math.abs(dx) < def.contact && !e.faded) {
+      const own = hook(def, 'touch')
+      if (own) own(e, g, api)
+      else touch(g, e, def, emit, catalog)
+    }
     if (!aimed && def.attack && e.delay <= 0 && dx * e.dir > 0) {
       e.delay = catalog.attacks[def.attack].cooldown
       e.aim = def.windup || dt
@@ -1365,6 +1400,18 @@ function guards(g, emit, catalog) {
       wound(g, i, 1, emit, catalog, true)
     }
   }
+}
+
+// The body of an enemy hurts on contact. A pest with a share in effects.chip only chips the llama,
+// and a body may leave an effect as a shot does.
+function touch(g, e, def, emit, catalog) {
+  const p = g.player
+  if (p.immune > 0) return
+  if (def.effect && !p.shield) {
+    p[def.effect] = catalog.effects[def.effect].duration
+    if (def.effect === 'poison') p.sting = catalog.effects.poison.every
+  }
+  hurt(g, emit, catalog, catalog.effects?.chip?.[e.type] === undefined ? null : e.type, e.type)
 }
 
 // A beaten guardian of a run fades away and drops its thread. Its shots die with it.
@@ -1479,7 +1526,8 @@ function impact(g, shot, emit, catalog) {
     const def = catalog.bosses[b.type]
     // The first guardian has a fixed box. The others say theirs, and what keeps a drop out.
     const [wide, low, high] = def.brain ? [def.hitWidth, def.hitBottom || 0, def.height] : [0.89, 0, 2.65]
-    if (b.faded) return false
+    // A beaten guardian takes no more drops: two in the same step would pay its purse twice.
+    if (b.faded || b.down !== undefined) return false
     if (Math.abs(b.x - x) < wide + grow && y >= b.y + low - grow && y <= b.y + high + grow) {
       // The rest of a fan is spent on the wound that its first drop opened.
       if (shot.volley && shot.volley === b.volley) return true
@@ -1513,7 +1561,7 @@ function impact(g, shot, emit, catalog) {
     if (shot.owner && e.id === shot.owner) return false
     // A lance wounds each enemy once on its way through.
     if (shot.mark && e.mark === shot.mark) return false
-    if (e.faded) return false
+    if (e.faded || e.latched) return false
     const def = catalog.enemies[e.type]
     const center = e.x + (def.hitOffset || 0) * (e.aim ? e.facing : e.dir)
     return Math.abs(center - x) < def.hitWidth + grow && y >= e.y + (def.hitBottom ?? -0.1) - grow && y <= e.y + def.height + grow
@@ -1646,7 +1694,8 @@ export function step(g, input = {}, emit = () => {}, catalog = content) {
     const pace = shot.enemy ? dt * quick(g, catalog) : dt
     const form = !shot.enemy && catalog.forms?.[shot.form]
     if (shot.thread === 'eye') {
-      const target = nearest(g, shot.x, shot.y, 9)
+      // The eye bends its drop towards a foe ahead of it, never turns it round.
+      const target = ahead(g, shot.x, shot.y, Math.atan2(shot.vy || 0, shot.vx), 9, 0.45)
       if (target) steer(shot, target, Math.hypot(shot.vx, shot.vy || 0))
     }
     // A boomerang turns after a while and flies back to the llama, wounding again on its way.

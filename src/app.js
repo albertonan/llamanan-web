@@ -489,6 +489,8 @@ function summary(over) {
     (over && game.offers ? '' : row(t.coin, wallet(game))) +
     (game.offers ? row(t.earned, game.earned) : '') +
     row(t.kill, game.kills) +
+    // Measured, not estimated: how fast this run kills, to compare with other runs.
+    (game.elapsed >= 30 ? row(t.pace, String(Math.round((game.kills * 600) / game.elapsed) / 10).replace('.', t.decimal)) : '') +
     row(t.time, Math.floor(game.elapsed / 60) + ':' + String(Math.floor(game.elapsed % 60)).padStart(2, '0')) +
     (game.seed === undefined ? '' : row(t.seed, seedText(game.seed)))
   )

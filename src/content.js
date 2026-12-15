@@ -168,6 +168,8 @@ export const content = {
   // seconds; slow and rush change its running speed; heavy shortens its jumps; drift makes them
   // floaty and slow (weight: share of gravity). sticky: an ember that sticks and blows up.
   // chip: lives that a hit of that source takes instead of a whole one (or more in later towers).
+  // The pests are sources too, by their key: the fly's touch, the wasp's (which only poisons) and
+  // each sip of the mosquito.
   effects: {
     poison: { duration: 3, every: 1.5 },
     slow: { duration: 2, speed: 0.65 },
@@ -175,7 +177,7 @@ export const content = {
     heavy: { duration: 3, jump: 0.72 },
     drift: { duration: 2, jump: 0.7, weight: 0.5 },
     sticky: { duration: 1.4, radius: 1.8 },
-    chip: { cardo: 0.25, veneno: 0.25 },
+    chip: { cardo: 0.25, veneno: 0.25, Y: 0.25, W: 0, D: 0.25 },
   },
   // What the floor of each environment does to the llama. speed: run faster on it. slide: seconds
   // to reach full speed or to stop. burn: seconds it may stand still before the floor hurts.

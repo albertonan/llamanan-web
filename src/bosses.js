@@ -28,11 +28,14 @@ export const bosses = {
   tejedora: {
     skin: 'queen',
     brain: 'queen',
-    health: 12,
-    rageAt: 5,
-    hitWidth: 0.95,
-    hitBottom: 0.3,
-    height: 2.1,
+    // Big and heavy: a wide target on the floor, but its brood crawls after the llama.
+    scale: 1.3,
+    moves: 3,
+    health: 15,
+    rageAt: 6,
+    hitWidth: 1.25,
+    hitBottom: 0.4,
+    height: 2.7,
     high: 9,
     speed: 2.4,
     interval: 1.6,
@@ -42,18 +45,25 @@ export const bosses = {
     climb: 4.5,
     drops: 3,
     venom: 'veneno',
+    brood: 4,
+    hatchling: 'cria',
   },
   // Gólem: walks after the llama and stamps, sending a wave of lava each way along the floor: jump it.
   // The core glows a moment after each stamp, and only then do drops break the stone. It also lobs embers.
   golem: {
     skin: 'golem',
     brain: 'golem',
-    health: 16,
-    rageAt: 7,
-    hitWidth: 1,
-    height: 2.3,
-    speed: 1.1,
+    // A slow mountain: half the arena tall, it shakes rocks out of the ceiling.
+    scale: 1.5,
+    moves: 3,
+    health: 24,
+    rageAt: 9,
+    hitWidth: 1.5,
+    height: 3.4,
+    speed: 0.8,
     interval: 1.9,
+    quake: 4,
+    warnQuake: 0.9,
     stamp: 7,
     glow: 1.1,
     wave: 'onda',
@@ -65,18 +75,22 @@ export const bosses = {
   reyazor: {
     skin: 'hawkking',
     brain: 'hawkking',
+    // Small and quick: a hard target that only stands still with its talons in the floor.
+    scale: 0.8,
     health: 11,
     rageAt: 4,
-    hitWidth: 0.9,
-    hitBottom: 0.3,
-    height: 2,
+    hitWidth: 0.75,
+    hitBottom: 0.25,
+    height: 1.6,
     high: 6,
-    speed: 3.2,
+    speed: 3.6,
     interval: 1.8,
     warn: 0.85,
     stoop: 11,
+    stuck: 0.9,
     back: 6,
     feathers: 3,
+    rageFeathers: 5,
     fan: 0.45,
     feather: 'pluma',
   },
@@ -86,11 +100,14 @@ export const bosses = {
   campanon: {
     skin: 'greatbell',
     brain: 'greatbell',
-    health: 16,
-    rageAt: 6,
-    hitWidth: 1,
-    hitBottom: 0.4,
-    height: 2.3,
+    // A great bronze bell that also rains clappers.
+    scale: 1.25,
+    moves: 3,
+    health: 20,
+    rageAt: 7,
+    hitWidth: 1.25,
+    hitBottom: 0.5,
+    height: 2.9,
     high: 6.5,
     speed: 1.1,
     interval: 1.1,
@@ -100,14 +117,17 @@ export const bosses = {
     band: 0.6,
     gap: 0.3,
     clapper: 'badajo',
+    carillon: 3,
   },
   // Espectro: fades away and comes back at the spot it marks beside the llama, or casts three orbs
   // that bend towards it. Faded, drops go through it.
   espectro: {
     skin: 'spectre',
     brain: 'spectre',
-    health: 16,
-    rageAt: 6,
+    // Its orbs shield it while it casts: wound it while it drifts or the moment it comes back.
+    moves: 3,
+    health: 13,
+    rageAt: 5,
     hitWidth: 0.9,
     hitBottom: 0.3,
     height: 2.1,
@@ -117,6 +137,8 @@ export const bosses = {
     orbs: 3,
     spread: 0.35,
     orb: 'fatuo',
+    curtain: 'velo',
+    wisps: 7,
   },
 }
 
@@ -128,6 +150,10 @@ export const attacks = {
   pluma: { sprite: 'espina', frames: 2, fps: 10, speed: 5.5, offset: 0, cooldown: 1.3, pattern: [[1]] },
   // Wisps bend towards the llama, turn radians per second at most.
   fatuo: { sprite: 'esfera', frames: 4, fps: 12, speed: 4.5, offset: 0, cooldown: 1.3, pattern: [[1.2]], brain: 'wisp', turn: 0.8, effect: 'heavy' },
+  // The brood of the Weaver: falls from the ceiling and scuttles along the floor.
+  cria: { sprite: 'escupida', frames: 2, fps: 14, speed: 4, offset: 0, cooldown: 1, pattern: [[0]], brain: 'roll', gravity: 16, trail: false },
+  // A slow curtain of wisps that falls straight, with one gap to stand in.
+  velo: { sprite: 'esfera', frames: 4, fps: 12, speed: 2.6, offset: 0, cooldown: 1, pattern: [[0]], effect: 'heavy' },
   badajo: { sprite: 'badajo', frames: 2, fps: 8, speed: 5, offset: 0, cooldown: 1.5, pattern: [[0]], brain: 'roll', gravity: 18, trail: false, effect: 'rush' },
 }
 
@@ -140,7 +166,7 @@ function done(b, def) {
   delete b.phase
   delete b.action
   b.delay = def.interval * (b.calm ?? 1) * (b.hp <= b.rage ? 0.6 : 1)
-  b.pattern = (b.pattern + 1) % 2
+  b.pattern = (b.pattern + 1) % (def.moves || 2)
 }
 const pace = (b, def) => def.speed * (b.hp <= b.rage ? 1.4 : 1)
 function towards(b, to, speed, dt) {
@@ -182,8 +208,25 @@ export const brains = {
           action(b, g)
           emit('picado')
         } else {
-          begin(b, g, 'venom')
+          begin(b, g, b.pattern === 1 ? 'venom' : 'brood')
           action(b, g)
+        }
+        return
+      }
+      if (b.phase === 'brood') {
+        if (!b.spat && frames(b, g) >= 6) {
+          b.spat = true
+          const young = catalog.attacks[def.hatchling]
+          const n = def.brood + (b.hp <= b.rage ? 2 : 0)
+          for (let k = 0; k < n; k++) {
+            const x = clamp(b.x + (k - (n - 1) / 2) * 1.1, 0.6, g.width - 0.6)
+            g.shots.push({ type: def.hatchling, enemy: true, x, y: b.y, vx: 0.01, vy: 0, roll: (k % 2 ? 1 : -1) * young.speed * (0.8 + 0.1 * k), ttl: 4.5 })
+          }
+          emit('ataqueboss')
+        }
+        if (frames(b, g) >= length) {
+          delete b.spat
+          done(b, def)
         }
         return
       }
@@ -228,9 +271,27 @@ export const brains = {
         b.dir = Math.sign(p.x - b.x) || b.dir
         if (Math.abs(p.x - b.x) > 1.5) b.x = clamp(b.x + b.dir * pace(b, def) * dt, 1.2, g.width - 1.2)
         if ((b.delay -= dt) > 0) return
-        begin(b, g, b.pattern === 0 ? 'stamp' : 'lob')
+        begin(b, g, ['stamp', 'lob', 'quake'][b.pattern])
         action(b, g)
         b.fired = false
+        if (b.phase === 'quake') {
+          // The spots are marked first: one under the llama, the rest spread over the arena.
+          const n = def.quake + (b.hp <= b.rage ? 2 : 0)
+          b.rocks = [clamp(p.x, 0.6, g.width - 0.6)]
+          for (let k = 1; k < n; k++) b.rocks.push(0.8 + ((p.x * 3.7 + k * (g.width - 1.6) / n) % (g.width - 1.6)))
+        }
+        return
+      }
+      if (b.phase === 'quake') {
+        if (!b.fired && g.elapsed - b.since >= def.warnQuake) {
+          b.fired = true
+          for (const x of b.rocks) g.shots.push({ type: def.lob, enemy: true, x, y: 11, vx: 0.01, vy: -2, ttl: 3, burn: catalog.attacks[def.lob].burn })
+          emit('saltoboss')
+        }
+        if (g.elapsed - b.since >= def.warnQuake + 0.6) {
+          delete b.rocks
+          done(b, def)
+        }
         return
       }
       const t = frames(b, g)
@@ -272,7 +333,8 @@ export const brains = {
         if (b.x === g.width - 1.2) b.dir = -1
         if ((b.delay -= dt) > 0) return
         if (b.pattern === 0) {
-          b.spot = { x: p.x, y: p.y + 0.6 }
+          // It marks the ground under the llama, even in the middle of a jump.
+          b.spot = { x: p.x, y: (p.grounded ? p.y : floor) + 0.6 }
           begin(b, g, 'aim')
           emit('picado')
         } else begin(b, g, 'fan')
@@ -291,6 +353,18 @@ export const brains = {
         // The dive holds the folded wings.
         b.since = Math.min(b.since, g.elapsed - 7 / fps)
         if (towards(b, b.past, def.stoop * (b.hp <= b.rage ? 1.15 : 1), dt)) {
+          // Only the floor or a ledge holds its talons; ending in the air it climbs straight back.
+          if (b.y <= b.spot.y) {
+            begin(b, g, 'stuck')
+            emit('blocked')
+          } else {
+            b.phase = 'back'
+            b.past = { x: clamp(b.x + b.dir * 4, 1.2, g.width - 1.2), y: def.high }
+          }
+        }
+      } else if (b.phase === 'stuck') {
+        // The talons sink into the floor: a moment with the wings spread, open on every side.
+        if (g.elapsed - b.since >= def.stuck * (b.hp <= b.rage ? 0.75 : 1)) {
           b.phase = 'back'
           b.past = { x: clamp(b.x + b.dir * 4, 1.2, g.width - 1.2), y: def.high }
         }
@@ -305,8 +379,9 @@ export const brains = {
           b.fired = true
           const feather = catalog.attacks[def.feather]
           const aim = Math.atan2(p.y + 0.7 - (b.y + 1), p.x - b.x)
-          for (let k = 0; k < def.feathers; k++) {
-            const a = aim + (k - (def.feathers - 1) / 2) * def.fan
+          const n = b.hp <= b.rage ? def.rageFeathers ?? def.feathers : def.feathers
+          for (let k = 0; k < n; k++) {
+            const a = aim + (k - (n - 1) / 2) * def.fan * (def.feathers - 1) / Math.max(1, n - 1)
             g.shots.push({ type: def.feather, enemy: true, x: b.x, y: b.y + 1, vx: Math.cos(a) * feather.speed, vy: Math.sin(a) * feather.speed, ttl: 2.5 })
           }
           emit('ataqueboss')
@@ -317,10 +392,12 @@ export const brains = {
         }
       }
     },
-    // Climbing back with its wings open, it only hurts in the dive.
-    harmless: (b) => b.phase === 'back',
-    // Hard feathers underneath: it is wounded from the side, from the ledges or as it dives.
-    blocks: (b, shot) => (shot.vy || 0) > 0.5,
+    // Stuck in the floor or climbing back with its wings open, it only hurts in the dive.
+    harmless: (b) => b.phase === 'back' || b.phase === 'stuck',
+    // Hard feathers underneath: it is wounded from the side, from the ledges or as it dives. Once
+    // the llama has dodged the stoop, it sticks in the floor and then climbs back with its wings
+    // open and the belly bare: the moment to punish it.
+    blocks: (b, shot) => b.phase !== 'back' && b.phase !== 'stuck' && (shot.vy || 0) > 0.5,
   },
   greatbell: {
     start(b, def) {
@@ -345,7 +422,7 @@ export const brains = {
           b.gap = Math.atan2(floor + 0.7 - (b.y + 1.2), spot - b.x)
           b.gapAt = spot
           begin(b, g, 'peal')
-        } else begin(b, g, 'drop')
+        } else begin(b, g, b.pattern === 1 ? 'drop' : 'carillon')
         action(b, g)
         b.fired = false
         return
@@ -373,7 +450,14 @@ export const brains = {
         if (!b.fired && frames(b, g) >= 6) {
           b.fired = true
           const clapper = catalog.attacks[def.clapper]
-          g.shots.push({ type: def.clapper, enemy: true, x: b.x, y: b.y, vx: 0.01, vy: 0, roll: (Math.sign(p.x - b.x) || 1) * clapper.speed, ttl: 5 })
+          if (b.phase === 'carillon') {
+            // Clappers from both sides and the middle, rolling every way: jump the right one.
+            const n = def.carillon
+            for (let k = 0; k < n; k++) {
+              const x = 2 + (k * (g.width - 4)) / (n - 1)
+              g.shots.push({ type: def.clapper, enemy: true, x, y: b.y + 1, vx: 0.01, vy: 0, roll: (k % 2 ? -1 : 1) * clapper.speed * 0.8, ttl: 5 })
+            }
+          } else g.shots.push({ type: def.clapper, enemy: true, x: b.x, y: b.y, vx: 0.01, vy: 0, roll: (Math.sign(p.x - b.x) || 1) * clapper.speed, ttl: 5 })
           emit('blocked')
         }
         if (frames(b, g) >= length) done(b, def)
@@ -403,10 +487,27 @@ export const brains = {
           begin(b, g, 'away')
           emit('picado')
         } else {
-          begin(b, g, 'cast')
+          begin(b, g, b.pattern === 1 ? 'cast' : 'curtain')
           action(b, g)
           b.fired = false
         }
+        return
+      }
+      if (b.phase === 'curtain') {
+        if (!b.fired && frames(b, g) >= 6) {
+          b.fired = true
+          // A row of wisps falls from above, with one gap away from the llama to run to.
+          const n = def.wisps
+          const step = (g.width - 1) / n
+          const gap = Math.floor(((p.x < g.width / 2 ? 0.6 : 0.15) + (g.elapsed % 1) * 0.25) * n)
+          const fall = catalog.attacks[def.curtain].speed * (b.hp <= b.rage ? 1.3 : 1)
+          for (let k = 0; k < n; k++) {
+            if (k === gap) continue
+            g.shots.push({ type: def.curtain, enemy: true, x: 0.5 + step * (k + 0.5), y: 10, vx: 0.01, vy: -fall, ttl: 4.5 })
+          }
+          emit('ataqueboss')
+        }
+        if (frames(b, g) >= length) done(b, def)
         return
       }
       if (b.phase === 'away') {
@@ -432,6 +533,8 @@ export const brains = {
         if (frames(b, g) >= length) done(b, def)
       }
     },
+    // The orbs it gathers shield it while it casts.
+    blocks: (b) => b.phase === 'cast',
   },
   wisp: {
     move(shot, g, dt) {

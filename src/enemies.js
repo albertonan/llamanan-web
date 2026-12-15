@@ -56,6 +56,13 @@ export const skins = {
   moth: beast('polilla', 'dust', [0, 1, 1, 2, 2, 3, 3, 4, 4, 5]),
   // Crouch, the leap on frames 3 and 4, and the landing.
   cricket: beast('grillo', 'leap', [0, 1, 1, 2, 3, 3, 4, 4, 4, 4, 5]),
+  // The pests: the last frame is held for as long as the dart, the dive or the clinging lasts.
+  // The fly rubs its forelegs on frames 0 to 3, then streaks.
+  fly: beast('moscon', 'dart', [0, 1, 2, 3, 4, 5]),
+  // The wasp curls its sting under it on frames 1 to 4 and dives on frame 5.
+  wasp: beast('avispa', 'sting', [0, 1, 2, 3, 4, 5]),
+  // The mosquito whines with its beak down on frames 0 to 3, lunges on frame 4 and drinks on frame 5.
+  mosquito: beast('zancudo', 'latch', [0, 1, 2, 3, 4, 5]),
 }
 
 // The phases of an action are counted in frames of its clip, so that what hurts is what is drawn.
@@ -411,6 +418,88 @@ export const enemies = {
     rise: 4,
     side: 5,
   },
+  // The pests: tiny, quick and frail. Their health does not grow with the towers (frail), their box
+  // is a speck, and a touch only chips the llama: effects.chip in content.js has a share for each.
+  // Moscón: buzzes in a jittery knot around its post. Near the llama it stops to rub its legs, marks
+  // the spot and darts through it in a straight line, then buzzes back.
+  Y: {
+    from: 3,
+    skin: 'fly',
+    brain: 'fly',
+    onPlatform: false,
+    frail: true,
+    speed: 2.2,
+    reach: 0.7,
+    contact: 0.4,
+    hitWidth: 0.3,
+    hitBottom: 0.3,
+    height: 0.85,
+    health: 1,
+    rest: 1.6,
+    loop: [1.6, 0.7],
+    jitter: 0.22,
+    sight: 4.5,
+    warn: 4,
+    dart: 10,
+    past: 1.5,
+    back: 4,
+  },
+  // Avispa: zigzags along its beat. It curls its sting, marks a spot below and comes down to it in
+  // a zigzag of zags, sits there a moment and climbs back. The sting only poisons.
+  W: {
+    from: 3,
+    skin: 'wasp',
+    brain: 'wasp',
+    onPlatform: false,
+    frail: true,
+    effect: 'poison',
+    speed: 2.4,
+    reach: 0.7,
+    contact: 0.4,
+    hitWidth: 0.32,
+    hitBottom: 0.3,
+    height: 0.9,
+    health: 1,
+    rest: 2.2,
+    roam: 3,
+    zig: 0.45,
+    range: 4,
+    below: [-0.5, 5],
+    warn: 5,
+    zags: 3,
+    swing: 0.7,
+    dive: 7,
+    hold: 0.4,
+    climb: 3,
+  },
+  // Zancudo: bobs lazily near its post. When the llama comes near it whines, marks the spot and
+  // lunges. If it lands it clings and sips a share of a life every so often, blinking or not, until
+  // the llama jumps or it is full. Clinging, drops pass it by; full, it flies home slowly.
+  D: {
+    from: 4,
+    skin: 'mosquito',
+    brain: 'mosquito',
+    onPlatform: false,
+    frail: true,
+    speed: 0.9,
+    reach: 0.7,
+    contact: 0.4,
+    hitWidth: 0.3,
+    hitBottom: 0.3,
+    height: 0.9,
+    health: 1,
+    rest: 2.4,
+    roam: 1.5,
+    bob: 0.35,
+    near: 3.2,
+    warn: 4,
+    lunge: 7,
+    past: 0.8,
+    every: 1.1,
+    sips: 3,
+    back: 2.5,
+    full: 0.5,
+  },
 }
 
 // The orb leans towards the llama, aim cells above its feet, by at most drift cells per second.
@@ -448,6 +537,7 @@ export function attackArea(e, g, def) {
   if (e.spores) return (x, y) => Math.hypot(x - e.x, y - e.y - 1) < def.cloud
   if (e.tongue > 0) return (x, y) => (x - e.x) * e.dir > 0 && Math.abs(x - e.x) < e.tongue && Math.abs(y - e.y - 0.65) < 0.65
   if ((e.rush && !e.dazed) || e.dash || e.phase === 'stoop' || e.phase === 'fall' ||
+      e.phase === 'dart' || e.phase === 'dive' || e.phase === 'lunge' ||
       (e.action === 'dive' && played(e, g) >= (e.cut ? 3 : def.warn)) ||
       (e.action === 'hop' && e.y > e.home) || (e.action === 'leap' && e.leap)) {
     return (x, y) => Math.abs(x - e.x) < def.contact + 0.2 && Math.abs(y - e.y - 0.7) < def.reach
@@ -479,6 +569,31 @@ function wake(e, def) {
 function patrol(e, def, dt) {
   e.x = clamp(e.x + e.dir * def.speed * dt, e.min, e.max)
 }
+
+// A straight flight to a point at a speed. True once there.
+function toward(e, to, speed, dt) {
+  const dx = to.x - e.x,
+    dy = to.y - e.y,
+    far = Math.hypot(dx, dy),
+    move = Math.min(far, speed * dt)
+  if (far > 0) {
+    e.x += (dx / far) * move
+    e.y += (dy / far) * move
+  }
+  if (Math.abs(dx) > 0.01) e.dir = Math.sign(dx)
+  return far <= move
+}
+
+// A point a little beyond the spot, on the line from the actor, kept inside the tower.
+function beyond(e, g, spot, past) {
+  const dx = spot.x - e.x,
+    dy = spot.y - e.y,
+    far = Math.hypot(dx, dy) || 1
+  return { x: clamp(spot.x + (dx / far) * past, 0.4, g.width - 0.4), y: Math.max(0.2, spot.y + (dy / far) * past) }
+}
+
+// A zigzag between -1 and 1 that starts and ends at 0 after n whole zags.
+const zigzag = (s, n) => (2 / Math.PI) * Math.asin(Math.sin(Math.PI * n * s))
 
 // Whether a point is inside the 16 × 16 cells that the camera shows.
 const shown = (g, x, y) => Math.abs(x - g.cameraX - 8) < 8 && Math.abs(y - g.camera - 8) < 8
@@ -1214,6 +1329,181 @@ export const brains = {
         delete e.from
         rest(e, def)
       }
+    },
+  },
+  // The pests. Each fixes its spot when its tell starts and keeps it: the llama has the tell to leave.
+  fly: {
+    move(e, g, dt, { catalog, emit }) {
+      const def = catalog.enemies[e.type],
+        p = g.player
+      wake(e, def)
+      e.hx ??= e.x
+      e.spin ??= (e.x * 0.83) % (2 * Math.PI)
+      // Its knot: a slow loop with a fast tremble on top, the same for the same turn.
+      const [wide, tall] = def.loop
+      const knot = (a) => ({
+        x: clamp(e.hx + wide * Math.sin(a) + def.jitter * Math.sin(7.3 * a), 0.4, g.width - 0.4),
+        y: Math.max(0.3, e.home + tall * Math.sin(1.7 * a + 1) + def.jitter * Math.sin(11.1 * a)),
+      })
+      if (!e.action) {
+        // Back from a dart, straight to where its knot waits, then on with the buzzing.
+        if (e.back) {
+          if (toward(e, knot(e.spin), def.back, dt)) delete e.back
+          return
+        }
+        e.spin += def.speed * dt
+        const to = knot(e.spin)
+        e.dir = Math.sign(to.x - e.x) || e.dir
+        Object.assign(e, to)
+        const dx = p.x - e.x
+        if (e.delay > 0 || Math.hypot(dx, p.y + 0.3 - e.y) > def.sight || !shown(g, e.x, e.y)) return
+        begin(e, g, 'dart')
+        Object.assign(e, { phase: 'tell', post: to, spot: { x: p.x, y: p.y + 0.3 }, dir: Math.sign(dx) || e.dir })
+        emit('picado')
+        return
+      }
+      if (e.phase === 'tell') {
+        // It hangs in the air and trembles while it rubs its legs.
+        e.x = e.post.x + 0.05 * Math.sin(g.elapsed * 70)
+        e.y = e.post.y + 0.05 * Math.cos(g.elapsed * 55)
+        if (played(e, g) >= def.warn) {
+          Object.assign(e, e.post, { phase: 'dart' })
+          e.past = beyond(e, g, e.spot, def.past)
+        }
+        return
+      }
+      if (toward(e, e.past, def.dart, dt)) {
+        for (const key of ['phase', 'post', 'spot', 'past']) delete e[key]
+        e.back = true
+        rest(e, def)
+      }
+    },
+  },
+  wasp: {
+    move(e, g, dt, { catalog, emit }) {
+      const def = catalog.enemies[e.type],
+        p = g.player
+      wake(e, def)
+      if (!e.action) {
+        if (e.back) {
+          if (toward(e, e.back, def.climb, dt)) delete e.back
+          return
+        }
+        // Its beat: along the span, up and down in sharp zags every cell and a half.
+        patrol(e, def, dt)
+        e.y = e.home + def.zig * zigzag(e.x / 1.5, 1)
+        const dx = p.x - e.x,
+          drop = e.y - p.y,
+          [low, high] = def.below
+        if (e.delay > 0 || Math.abs(dx) > def.range || drop < low || drop > high || !shown(g, e.x, e.y)) return
+        begin(e, g, 'sting')
+        Object.assign(e, { phase: 'tell', from: { x: e.x, y: e.y }, spot: { x: p.x, y: p.y + 0.3 }, dir: Math.sign(dx) || e.dir })
+        emit('picado')
+        return
+      }
+      if (e.phase === 'tell') {
+        if (played(e, g) >= def.warn) Object.assign(e, { phase: 'dive', at: g.elapsed })
+        return
+      }
+      if (e.phase === 'dive') {
+        // Along the line to the spot, swinging to either side of it, and exactly on the spot at the end.
+        const { from, spot } = e,
+          dx = spot.x - from.x,
+          dy = spot.y - from.y,
+          far = Math.hypot(dx, dy) || 1,
+          s = Math.min(1, ((g.elapsed - e.at) * def.dive) / far),
+          side = def.swing * zigzag(s, def.zags)
+        e.x = clamp(from.x + dx * s - (dy / far) * side, 0.4, g.width - 0.4)
+        e.y = Math.max(0.2, from.y + dy * s + (dx / far) * side)
+        if (Math.abs(dx) > 0.01) e.dir = Math.sign(dx)
+        if (s === 1) Object.assign(e, { phase: 'hold', at: g.elapsed })
+        return
+      }
+      // It sits on the spot a moment, low and easy to hit, then climbs back to where it left its beat.
+      if (g.elapsed - e.at >= def.hold) {
+        e.back = e.from
+        for (const key of ['phase', 'from', 'spot', 'at']) delete e[key]
+        rest(e, def)
+      }
+    },
+  },
+  mosquito: {
+    move(e, g, dt, { catalog, emit, sip }) {
+      const def = catalog.enemies[e.type],
+        p = g.player
+      wake(e, def)
+      e.hx ??= e.x
+      if (e.latched) {
+        // On the neck of the llama it drinks, until a jump shakes it off or it is full.
+        Object.assign(e, { x: p.x - 0.25 * p.dir, y: p.y + 0.7, dir: p.dir })
+        if (g.elapsed >= e.next) {
+          sip()
+          e.drunk++
+          e.next += def.every
+        }
+        if ((p.leap ?? -1) > e.clung || e.drunk >= def.sips || g.status !== 'playing') {
+          for (const key of ['latched', 'clung', 'next']) delete e[key]
+          e.back = true
+          rest(e, def)
+          emit('brinco')
+        }
+        return
+      }
+      if (!e.action) {
+        // Home to its post, slowly when full.
+        if (e.back) {
+          if (toward(e, { x: e.hx, y: e.home }, def.back * (e.drunk >= def.sips ? def.full : 1), dt)) {
+            delete e.back
+            delete e.drunk
+          }
+          return
+        }
+        // A lazy bob around its post.
+        e.drift = (e.drift ?? (e.x * 0.61) % (2 * Math.PI)) + def.speed * dt
+        const x = clamp(e.hx + def.roam * Math.sin(e.drift), e.min, e.max)
+        e.dir = Math.sign(x - e.x) || e.dir
+        e.x = x
+        e.y = e.home + def.bob * Math.sin(2.3 * e.drift)
+        const dx = p.x - e.x
+        if (e.delay > 0 || Math.hypot(dx, p.y + 0.45 - e.y) > def.near || !shown(g, e.x, e.y)) return
+        begin(e, g, 'latch')
+        Object.assign(e, { phase: 'tell', post: { x: e.x, y: e.y }, spot: { x: p.x, y: p.y + 0.45 }, dir: Math.sign(dx) || e.dir })
+        emit('picado')
+        return
+      }
+      if (e.phase === 'tell') {
+        e.x = e.post.x + 0.04 * Math.sin(g.elapsed * 60)
+        if (played(e, g) >= def.warn) {
+          Object.assign(e, e.post, { phase: 'lunge' })
+          e.past = beyond(e, g, e.spot, def.past)
+        }
+        return
+      }
+      // The lunge holds its frame with the beak out.
+      e.since = g.elapsed - 4.5 / fps
+      if (toward(e, e.past, def.lunge, dt)) {
+        for (const key of ['phase', 'post', 'spot', 'past']) delete e[key]
+        e.back = true
+        rest(e, def)
+      }
+    },
+    // Its body does not hurt: it clings. A shield throws it off, and a blinking llama shrugs it off.
+    touch(e, g, { catalog, hurt, emit }) {
+      const def = catalog.enemies[e.type],
+        p = g.player
+      if (e.latched || e.back || p.immune > 0 || g.status !== 'playing') return
+      for (const key of ['phase', 'post', 'spot', 'past']) delete e[key]
+      if (p.shield > 0) {
+        hurt()
+        e.back = true
+        rest(e, def)
+        return
+      }
+      begin(e, g, 'latch')
+      // The drinking frame, held.
+      e.since = g.elapsed - 5.5 / fps
+      Object.assign(e, { latched: true, clung: g.elapsed, next: g.elapsed + def.every, drunk: 0 })
+      emit('concha')
     },
   },
   // Dust sways as it drifts down.

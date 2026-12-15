@@ -19,12 +19,15 @@ const creatures = {
   X: ['Polilla', 'Moth', 'Su polvo te hace flotar: no te quedes debajo.', 'Its dust makes you float: keep clear.'],
   N: ['Ánima', 'Soul', 'Es intangible mientras se desvanece.', 'It is intangible while faded.'],
   U: ['Nubarrón', 'Storm cloud', 'Una plataforma detiene el rayo.', 'A platform stops the bolt.'],
+  Y: ['Moscón', 'Bluebottle', 'Se frota las patas y cruza en línea recta el punto marcado. Pica poco, pero no para.', 'It rubs its legs, then darts straight through the marked spot. It stings little, but never stops.'],
+  W: ['Avispa', 'Wasp', 'Baja en zigzag al punto marcado y envenena. Dale mientras se posa.', 'It zigzags down to the marked spot and poisons. Hit it while it sits.'],
+  D: ['Zancudo', 'Mosquito', 'Si se te pega, te chupa vida: salta para quitártelo.', 'If it clings, it drains you: jump to shake it off.'],
   boss: ['Guardián', 'Guardian', 'Ataca por la espalda.', 'Strike from behind.'],
-  tejedora: ['Tejedora', 'Weaver', 'Ataca al tocar el suelo.', 'Strike when she lands.'],
-  golem: ['Gólem', 'Golem', 'Dispara al núcleo encendido.', 'Shoot the glowing core.'],
-  reyazor: ['Rey Azor', 'Hawk King', 'Dispara de lado, evita el vientre.', 'Shoot from the side, avoid its belly.'],
-  campanon: ['Campanón', 'Great Bell', 'Busca el hueco del repique. El badajo te acelera.', 'Find the gap in the chime. The clapper hurries you.'],
-  espectro: ['Espectro', 'Spectre', 'Espera a que se vuelva visible. Sus fuegos pesan.', 'Wait until it becomes visible. Its wisps weigh you down.'],
+  tejedora: ['Tejedora', 'Weaver', 'Ataca al tocar el suelo. Salta sus crías.', 'Strike when she lands. Jump her brood.'],
+  golem: ['Gólem', 'Golem', 'Dispara al núcleo encendido. Sal de las marcas: caen rocas.', 'Shoot the glowing core. Leave the marks: rocks fall.'],
+  reyazor: ['Rey Azor', 'Hawk King', 'Esquiva el picado y castígalo con las garras clavadas.', 'Dodge the dive, punish it while its talons are stuck.'],
+  campanon: ['Campanón', 'Great Bell', 'Busca el hueco del repique. Salta los badajos.', 'Find the gap in the chime. Jump the clappers.'],
+  espectro: ['Espectro', 'Spectre', 'Sus orbes lo protegen al conjurar. Busca el hueco del velo.', 'Its orbs shield it while casting. Find the gap in the veil.'],
 }
 
 export function guide(en) {
