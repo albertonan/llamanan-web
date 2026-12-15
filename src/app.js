@@ -691,6 +691,8 @@ const input = { assist: true }
 const tapped = new Set()
 const aimKeys = { west: [-1, 0], east: [1, 0], north: [0, 1], south: [0, -1] }
 const sticks = { move: 0, up: false, firing: false, aimX: 0, aimY: 0 }
+// The sticks on the screen, to let them all go at once.
+const releases = []
 const loom = $('loom')
 function choose() {
   stop()
@@ -746,6 +748,7 @@ function stop() {
   pressed.clear()
   tapped.clear()
   input.jump = input.dash = input.fire = false
+  for (const { release, held } of releases) if (held()) release()
   Object.assign(sticks, { move: 0, up: false, firing: false, aimX: 0, aimY: 0 })
   document.querySelectorAll('.stick i').forEach((knob) => (knob.style.translate = ''))
   document.querySelectorAll('.pressed').forEach((el) => el.classList.remove('pressed'))
@@ -889,6 +892,13 @@ for (const el of pads) {
 function stick(el, moved, released) {
   const knob = el.querySelector('i')
   let finger = null
+  const release = () => {
+    finger = null
+    knob.style.translate = ''
+    el.classList.remove('pressed')
+    released()
+  }
+  releases.push({ el, release, held: () => finger !== null })
   const place = (e) => {
     const box = el.getBoundingClientRect()
     const r = Math.min(box.width, box.height) / 2
@@ -899,8 +909,10 @@ function stick(el, moved, released) {
     moved(dx, dy)
   }
   el.onpointerdown = (e) => {
-    if (!running || finger !== null) return
+    if (!running) return
     e.preventDefault()
+    // A new touch always takes the stick over: a finger whose lifting the browser never reported
+    // must not keep it.
     finger = e.pointerId
     el.setPointerCapture(e.pointerId)
     el.classList.add('pressed')
@@ -910,14 +922,37 @@ function stick(el, moved, released) {
     if (e.pointerId === finger && running) place(e)
   }
   el.onpointerup = el.onpointercancel = el.onlostpointercapture = (e) => {
-    if (e.pointerId !== finger) return
-    finger = null
-    knob.style.translate = ''
-    el.classList.remove('pressed')
-    released()
+    if (e.pointerId === finger) release()
   }
   el.oncontextmenu = (e) => e.preventDefault()
 }
+// Mobile browsers sometimes lose the lifting of a finger (a system gesture, a second finger, a
+// zoom). After every touch that ends, a stick with no finger left on its half of the screen lets go,
+// and so do the buttons.
+function settle(e) {
+  const left = [...e.touches].filter((touch) => touch.clientX < innerWidth / 2).length
+  const right = e.touches.length - left
+  for (const { el, release, held } of releases) {
+    const side = el.getBoundingClientRect().left < innerWidth / 2 ? left : right
+    if (held() && !side) release()
+  }
+  if (!e.touches.length) {
+    for (const [id] of pressed) if (typeof id === 'number') pressed.delete(id)
+    lightPads()
+  }
+}
+document.addEventListener('touchend', settle)
+document.addEventListener('touchcancel', settle)
+// No zoom while playing: neither pinching with two fingers nor the gestures of Safari.
+document.addEventListener(
+  'touchmove',
+  (e) => {
+    if (running && (e.touches.length > 1 || e.scale !== undefined && e.scale !== 1)) e.preventDefault()
+  },
+  { passive: false },
+)
+for (const name of ['gesturestart', 'gesturechange', 'dblclick'])
+  document.addEventListener(name, (e) => running && e.preventDefault(), { passive: false })
 // Pushing the left stick up jumps, once each time it goes up: let it down a little and push again
 // for a jump in the air.
 stick(
