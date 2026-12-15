@@ -130,6 +130,7 @@
         <div id="hud">
           <div class="row" id="vitals">
             <div id="health" role="img"></div>
+            <div id="blanket"></div>
             <div id="score" role="img"></div>
             <button class="box small" id="pauseGame" data-label="pause">
               <svg><use href="#pause" /></svg>
@@ -141,7 +142,6 @@
           </div>
         </div>
         <canvas id="canvas" width="640" height="800"></canvas>
-        <div id="hint" role="status"></div>
         <div id="touch">
           <button class="box" data-key="left" data-label="left">
             <svg><use href="#back" /></svg>
@@ -149,7 +149,7 @@
           <button class="box" data-key="right" data-label="right">
             <svg class="flip"><use href="#back" /></svg>
           </button>
-          <button class="box" data-key="dash" data-label="dash">
+          <button class="box" data-key="dash" data-label="dash" hidden disabled>
             <svg><use href="#dash" /></svg>
           </button>
           <button class="box" data-key="fire" data-label="attack">
@@ -185,6 +185,7 @@
         <div id="actions"></div>
       </div>
     </dialog>
+    <dialog id="loom" data-label="loom"></dialog>
     <div id="notice" role="alert"></div>
     <noscript>Activa JavaScript para jugar a LlamaNan.</noscript>
   </body>

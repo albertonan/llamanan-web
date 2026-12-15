@@ -1,4 +1,5 @@
-import { newGame, restore, modes, dt, step, harm, arms, twist, most } from './game.js'
+import { pair, sew, motifs, threads } from './threads.js'
+import { newGame, restore, modes, dt, step, arms, twist, most } from './game.js'
 import { drawGame, loadImages } from './render.js'
 import { translate, label, fill, t } from './text.js'
 import { enableSound, song, sound } from './audio.js'
@@ -8,14 +9,10 @@ import { newRun, nextRun, seedText } from './run.js'
 
 const $ = (id) => document.getElementById(id)
 const ctx = $('canvas').getContext('2d')
-const modal = document.querySelector('dialog')
+const modal = document.querySelector('dialog:not(#loom)')
 const icon = (name) => '<svg aria-hidden="true"><use href="#' + name + '"/></svg>'
 const row = (name, value) => '<div class="row"><span>' + name + '</span><strong>' + value + '</strong></div>'
 const para = (text) => '<p>' + text + '</p>'
-// A list of short notes, each after the icon of what it tells about.
-const notes = (names, texts) => '<ul class="notes">' + names.map((name, i) => '<li>' + badge(name) + '<span>' + texts[i] + '</span></li>').join('') + '</ul>'
-// Measures the lines of a hint before it is written.
-const pen = document.createElement('canvas').getContext('2d')
 // A pair of texts is read by its number: the first one when it is one, the second otherwise.
 const form = (n, forms) => forms[n === 1 ? 0 : 1]
 const count = (n, forms) => n + ' ' + form(n, forms)
@@ -65,13 +62,9 @@ if (saved) saved = restore(saved)
 let game,
   editor,
   running = false,
-  hintUntil = 0,
   install,
   onClose,
-  frameId,
-  dealt,
-  burnt,
-  spared
+  frameId
 const locked = () => data.mode === 'hard' && !data.stats.win
 
 function dialog(title, html, actions, close = () => {}) {
@@ -90,7 +83,8 @@ function dialog(title, html, actions, close = () => {}) {
   })
   onClose = close
   modal.showModal()
-  $('actions').firstChild.focus()
+  $('actions').firstChild.focus({ preventScroll: true })
+  modal.scrollTop = 0
 }
 function dismiss() {
   modal.close()
@@ -149,25 +143,9 @@ $('stats').onclick = () =>
   dialog(t.stats, statsKeys.map((key) => row(t[key], data.stats[key] || 0)).join(''), [[t.menu]])
 
 function controls(back) {
-  // The game that the menu starts is a run. The classic tower and test levels keep their coin goal.
-  const run = !back || !!game.offers
-  let html = para(run ? t.quest : fill(t.objective, { n: game.goal }))
-  if (run) {
-    const shapes = Object.keys(content.forms).map((name) => '<strong>' + t[name] + '.</strong> ' + t.forms[name] + ' ' + bearing(name).join(' '))
-    const perils = Object.keys(content.twists).map((name) => t.twists[name])
-    html += para(t.offers) + para(t.pacts) + para(t.shapes) + notes(Object.keys(content.forms), shapes)
-    html += para(t.dares) + para(t.hazards) + notes(Object.keys(content.twists), perils) + para(t.grounds)
-  }
-  if (touch.matches) html += para(t.touch)
-  html += para(t.moves)
-  if (!touch.matches || matchMedia('(any-pointer:fine)').matches) {
-    html +=
-      row(t.move, '← → / A D') +
-      row(t.jump, t.keys) +
-      row(t.dash, t.shift) +
-      row(t.attack, 'X / F') +
-      row(t.pause, 'Esc / P')
-  }
+  let html = row(t.move, '← → / A D') + row(t.jump, t.keys) + row(t.attack, 'X / F') +
+    row(t.aim, 'I J K L') + row(t.pause, 'Esc / P')
+  if (touch.matches) html = row(t.move, '← →') + row(t.jump, icon('up')) + row(t.attack, '<img width="34" src="assets/ataquellama.png" alt="">') + html
   const actions = [[back ? t.pause : t.menu, back]]
   if (!back && install)
     actions.push([
@@ -195,7 +173,6 @@ function view(screen) {
     ctx.canvas.width = edit ? 640 : 256
     ctx.canvas.height = edit ? 800 : 320
   }
-  $('hint').textContent = ''
   document.activeElement?.blur()
 }
 function home() {
@@ -226,7 +203,7 @@ function fresh() {
 }
 $('start').onclick = () => {
   if (!saved) return fresh()
-  const info = row(t.difficulty, t[saved.mode]) + towerRow(saved) + stageRow(saved) + perilRow(saved) + row(t.coin, wallet(saved)) + shapeRow(saved)
+  const info = row(t.difficulty, t[saved.mode]) + towerRow(saved) + stageRow(saved) + row(t.coin, wallet(saved))
   dialog(t.saved, info, [
     [t.resume, () => start(saved)],
     [
@@ -241,33 +218,13 @@ $('start').onclick = () => {
 function start(state) {
   game = state
   view('game')
-  hintUntil = 0
-  dealt = game.offered
-  promised = game.dare?.power
-  soaked = 0
   reach(game)
-  if (game.boss) hint(t.boss)
-  else if (!game.elapsed)
-    hint(
-      (game.offers ? t.gather : t.coin + '  0 / ' + game.goal) +
-        '\n' +
-        (touch.matches
-          ? t.touch
-          : '← →  ' + t.move + '   ↑  ' + t.jump + '   ' + t.shift + '  ' + t.dash + '   X  ' + t.attack),
-    )
   hud()
   strip()
   resume()
 }
 function playMusic() {
   song(game.boss ? 'musicaboss' : 'fondo')
-}
-// Long hints stay long enough to be read.
-function hint(text) {
-  hintUntil = game.elapsed + Math.max(3.3, text.length * 0.06)
-  $('hint').classList.toggle('boss', !!game.boss)
-  // A repeated hint only lasts longer. Writing it again would make screen readers say it again.
-  if ($('hint').textContent !== text) $('hint').textContent = text
 }
 // Powers come from the run and its catalog. The classic tower and test levels have neither.
 const owned = (g) => Object.keys(content.powers || {}).filter((name) => g.powers?.[name] > 0)
@@ -294,18 +251,6 @@ const note = (name, shape = game.form) =>
     : kept(name, shape).length < feeds(name).length
       ? fill(t.partWith, { form: t[shape], list: figures(kept(name, shape)) })
       : ''
-// A form in sentences: what it keeps of the attack, the powers it ignores and those it takes
-// a part of. All of it is read from the catalog.
-function bearing(shape) {
-  const powers = Object.keys(content.powers)
-  const lines = [fill(t.keeps, { list: figures(content.forms[shape].keeps) })]
-  const none = powers.filter((name) => idle(name, shape))
-  if (none.length) lines.push(fill(t.ignores, { list: listed(none.map((name) => t[name])) }))
-  for (const name of powers)
-    if (!idle(name, shape) && kept(name, shape).length < feeds(name).length)
-      lines.push(fill(t.partly, { name: t[name], list: figures(kept(name, shape)) }))
-  return lines
-}
 const percent = (share) => Math.round(share * 100)
 // The number in the effect of a power at a rank: drops added, damage of a drop with all that adds
 // to it, share of size or of wait gained, lives of a heart. Enemies per reward come from the
@@ -329,10 +274,11 @@ function effect(name) {
   // A power that feeds several figures tells each in its own line, and under a form those it keeps.
   const stats = kept(name, game.form).length ? kept(name, game.form) : feeds(name)
   const lines = typeof line === 'string' || Array.isArray(line) ? [tell(line)] : stats.map((stat) => tell(line[stat], stat))
+  if (name === 'iman' && game.weave?.sewn.includes('ember')) lines.push(t.emberMagnet)
   if (idle(name, game.form)) lines.push(note(name) + '.')
   return lines.join('\n')
 }
-// A tower of a run has as many stretches as shops were planned for it, each in its own place.
+// Each stretch has a starting ledge, even when it has no shop or banner.
 // Runs saved before the places were drawn by the seed had them in pairs.
 const stages = (g) => g.offers.length
 const ground = (g) => g.grounds?.[g.tramo] ?? Object.keys(content.grounds)[Math.floor(g.tramo / 2)]
@@ -341,115 +287,15 @@ const towerRow = (g) => (g.offers ? row(t.tower, g.loop + 1) : '')
 const stageRow = (g) => (g.offers ? row(t.stage, g.tramo + 1 + ' / ' + stages(g) + ', ' + place(g)) : '')
 // Coins are the money of a run. In the classic tower they open the chest, so they show their goal.
 const wallet = (g) => (g.offers ? String(g.coins) : g.coins + ' / ' + g.goal)
-// The two offers of the shop of this stretch, from left to right as on the board.
-const wares = () => (game.picks || []).filter((o) => o.tramo === game.tramo).sort((a, b) => a.x - b.x)
-const cash = (o) => count(o.price, o.pay === 'lives' ? t.lives : t.coins)
-// A form by its name, with the one it takes the place of.
-const swapped = (power, old) => (old && old !== power ? fill(t.swap, { name: t[power], old: t[old] }) : t[power])
-// What an offer or a prize gives, in words: hearts go by their lives, the bag by its coins and
-// a form by the one it would replace.
-const named = (power, g = game) =>
-  power === 'corazon'
-    ? count(content.shop.heart.lives, t.lives)
-    : power === 'bolsa'
-      ? count(content.dares.purse * (g.loop + 1), t.coins)
-      : swapped(power, content.forms?.[power] && g.form)
-// An offer in words: what it gives and what it asks for.
-const sale = (o) => fill(t.sale, { name: named(o.power), price: cash(o) })
-// The dare in progress with its twist and its prize, or else the twist of the stretch. And the form.
-const perilRow = (g) =>
-  g.dare
-    ? row(t.dare, fill(t.stake, { twist: t[g.dare.twist], prize: named(g.dare.power, g) }))
-    : twist(g)
-      ? row(t.hazard, badge(twist(g)) + t[twist(g)])
-      : ''
-const shapeRow = (g) => (content.forms?.[g.form] ? row(t.shape, badge(g.form) + t[g.form]) : '')
-// The room of a line of the hint on this board, in pixels, with its font ready to measure.
-function span() {
-  const style = getComputedStyle($('hint'))
-  pen.font = style.fontSize + ' ' + style.fontFamily
-  const sides = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight)
-  return ($('canvas').clientWidth * parseFloat(style.maxWidth)) / 100 - sides - 1
-}
-// Lines that a text takes in that room, breaking at its spaces as the page does.
-function tall(text, room) {
-  const gap = pen.measureText(' ').width
-  let rows = 0
-  for (const piece of text.split('\n')) {
-    let used = 0
-    rows++
-    for (const word of piece.split(' ')) {
-      const width = pen.measureText(word).width
-      if (used && used + gap + width > room) {
-        rows++
-        used = width
-      } else used += (used && gap) + width
-    }
-  }
-  return rows
-}
-// The lines of a hint in reading order, each with its weight. While the hint is too long for the
-// board the heaviest line gives way. Those of weight one never do. Five lines are the most, as on
-// the narrowest upright board. The board of a low screen on its side is narrower still, with
-// some thirty letters to a line, and there the hint may take six.
-function fit(parts) {
-  const room = span()
-  const most = room < 250 ? 6 : 5
-  const left = parts.filter(([, text]) => text)
-  const whole = () => left.map(([, text]) => text).join('\n')
-  while (tall(whole(), room) > most) {
-    const heavy = Math.max(...left.map(([weight]) => weight))
-    if (heavy < 2) break
-    left.splice(left.findIndex(([weight]) => weight === heavy), 1)
-  }
-  return whole()
-}
-// What the dare taken promised, to tell when its prize turns into coins. And the tides told so far.
-let promised,
-  soaked = 0
-// The prize of a dare, granted in this very step: the hint of the stretch or of the guardian that
-// follows carries it. A power that reached its top on the way, or the form already in use, pays in coins.
-function payout() {
-  if (game.prize?.at !== game.elapsed) return []
-  const { power, instead } = game.prize
-  const turned = power === 'bolsa' && promised && promised !== 'bolsa'
-  if (turned && content.forms?.[promised]) return [fill(t.carried, { name: t[promised], coins: named(power) })]
-  if (turned) return [fill(t.topped, { name: t[promised], coins: named(power) })]
-  if (content.forms?.[power]) return [fill(t.prize, { prize: swapped(power, instead) }), bearing(power).slice(0, 2).join(' ')]
-  return [fill(t.prize, { prize: content.powers[power] ? ranked(power, t.ranked) : named(power) }), content.powers[power] && effect(power)]
-}
-// What a stretch opens with: the prize of the dare left behind, its place and what its floor does,
-// its twist, the shield ready again and the shop or the dare. The foot of a later tower names the
-// tower too. Until the first purchase it also says how to buy, and the first dare how to take it.
-function arrival(recharged) {
-  const [a, b] = wares()
-  const [won, gain] = payout()
-  const floor = t.floors[ground(game)]
-  const where =
-    !game.tramo && game.loop
-      ? fill(t.foot, { tower: game.loop + 1, n: game.tramo + 1, max: stages(game), place: place(game) })
-      : fill(t.reached, { n: game.tramo + 1, max: stages(game), place: place(game) })
-  let offer, how
-  if (b && a.pay === 'reto') {
-    offer = fill(t.challenge, { a: t[a.twist], x: named(a.power), b: t[b.twist], y: named(b.power) })
-    // The first tower brings the first dare of a run.
-    if (!game.loop) how = t.howToDare
-  } else if (b) {
-    offer = fill(t.shop, { a: sale(a), b: sale(b) })
-    if (game.coins === game.earned && !owned(game).length) how = t.howToBuy
-  }
-  return fit([[2, won], [6, gain], [7, where], [5, floor], [3, t.twists[twist(game)]], [8, recharged && t.recharged], [1, offer], [4, how]])
-}
 // The best tower of a run counts like the victories: not in practice.
 function reach(g) {
   if (!g.offers || g.mode === 'practice' || g.loop + 1 <= data.stats.best) return
   data.stats.best = g.loop + 1
   persist()
 }
-let shields = 0
 function hud() {
   const hp = game.player.hp
-  shields = (content.powers?.escudo && game.player.shield) || 0
+  const shields = (content.powers?.escudo && game.player.shield) || 0
   // Ready shields sit after the hearts. Beyond five icons in all, both turn into counts.
   const few = hp + shields <= 5
   $('health').innerHTML =
@@ -468,85 +314,37 @@ function hud() {
 // Tower, stretch and powers of a run. In the arena the guardian takes the place of the stretch.
 function strip() {
   $('run').hidden = !game.offers
-  if (!game.offers) return
-  const tower = t.tower + ' ' + (game.loop + 1)
-  const stage = t.stage.toLowerCase() + ' ' + (game.tramo + 1) + ' / ' + stages(game)
-  // The twist of the stretch follows its place. Its name comes first, so that its icon is what
-  // gives way on a narrow board.
+  if (!game.offers) {
+    $('blanket').replaceChildren()
+    return
+  }
   const peril = twist(game)
-  const mark = peril
-    ? ' <span class="twist" title="' + t.twists[peril] + '"><span>' + t[peril] + '</span>' + badge(peril) + '</span>'
-    : ''
-  $('tramo').innerHTML = game.boss
-    ? '<span>' + tower + '</span> <span class="place">' + t.guardian + '</span>'
-    : '<span>' + tower + ',</span> <span>' + stage + '</span> <span class="place">' + place(game) + (peril ? ',' : '') + '</span>' + mark
-  // The form of the attack comes first, in a slot of its own and without a rank. A power that the
-  // form ignores is struck through, and its name says why.
+  $('tramo').innerHTML = '<span>' + (game.loop + 1) + ' – ' + (game.tramo + 1) + '</span>' +
+    '<span class="place">' + (game.boss ? t.guardian : place(game)) + '</span>' + (peril ? badge(peril, t[peril]) : '')
   const slots = []
   if (content.forms?.[game.form]) {
-    const text = t.shape + ': ' + t[game.form] + '. ' + bearing(game.form)[0]
-    slots.push('<li class="form" title="' + text + '">' + badge(game.form, text) + '</li>')
+    slots.push('<li class="form">' + badge(game.form, t[game.form]) + '</li>')
   }
   for (const name of owned(game)) {
-    const lost = note(name)
-    const text = ranked(name, t.ranked) + (lost && '. ' + lost)
     const digit = '<b aria-hidden="true">' + game.powers[name] + '</b>'
-    slots.push('<li' + (idle(name, game.form) ? ' class="idle"' : '') + ' title="' + text + '">' + badge(name, text) + digit + '</li>')
+    slots.push('<li' + (idle(name, game.form) ? ' class="idle"' : '') + '>' + badge(name, ranked(name, t.ranked)) + digit + '</li>')
   }
-  $('powers').innerHTML = slots.join('') || '<li>' + t.noPowers + '</li>'
+  $('powers').innerHTML = slots.join('')
+  $('blanket').innerHTML = (game.weave?.sewn || []).map(emblem).join('')
+}
+function emblem(key) {
+  return '<i class="motif" role="img" aria-label="' + t.threads[key][0] + '" style="--index:' + motifs.indexOf(key) + '"></i>'
 }
 function event(name) {
-  sound(name)
+  if (name === 'puerta') sound('poder')
+  else sound(name)
   if (!game.custom && counters.includes(name) && !(name === 'win' && game.mode === 'practice')) {
     data.stats[name] = (data.stats[name] || 0) + 1
     persist()
   }
-  const ready = shields
-  if (['coin', 'hit', 'corazon', 'escudo', 'poder', 'tramo', 'boss', 'win'].includes(name)) hud()
+  if (['coin', 'hit', 'corazon', 'escudo', 'poder', 'puerta', 'tramo', 'boss', 'win'].includes(name)) hud()
   if (name === 'poder' || name === 'tramo' || name === 'boss' || name === 'reto') strip()
   if (name === 'boss') playMusic()
-  // The dare of the last stretch pays at the chest, just before the guardian comes in.
-  if (name === 'boss') hint([payout()[0], t.boss].filter(Boolean).join('\n'))
-  // The boss turns shots away from the front, the snail while it hides.
-  else if (name === 'blocked') hint(game.boss ? t.boss : t.shell)
-  // Hot ground burns just before the hit or the shield that pays for it, in the same step.
-  if (name === 'quema') {
-    burnt = game.elapsed
-    hint(t.burn)
-  }
-  if (name === 'escudo') {
-    spared = game.elapsed
-    hint(burnt === game.elapsed ? t.burn + '\n' + t.absorbed : t.absorbed)
-  }
-  // The tide hurts just before it throws the llama upwards. It is told the first two times.
-  if (name === 'marea' && soaked++ < 2) hint(spared === game.elapsed ? t.tide + '\n' + t.absorbed : t.tide)
-  if (name === 'tramo') hint(arrival(shields > ready))
-  // A dare taken: its twist, already on this stretch, and the prize that waits at the end of it.
-  if (name === 'reto' && game.dare) {
-    promised = game.dare.power
-    hint(t.accepted + '\n' + t.twists[game.dare.twist] + '\n' + fill(t.reward, { prize: named(promised) }))
-  }
-  if (name === 'poder' && game.picked) {
-    const { power, instead } = game.picked
-    const paid = fill(t.paid, { price: cash(game.picked) })
-    // A form says what it does, what it keeps and what it ignores, and the form it replaces.
-    if (content.forms?.[power])
-      hint(fit([[1, swapped(power, instead)], [3, t.forms[power]], [2, bearing(power).slice(0, 2).join(' ')], [4, paid]]))
-    else {
-      const title = content.powers[power] ? ranked(power, t.ranked) : t[power]
-      hint(title + '\n' + effect(power) + '\n' + paid)
-    }
-  }
-  // An offer out of reach says what it asks for and what is missing. A pact never takes the last life.
-  if (name === 'caro' && game.denied) {
-    const { pay, price } = game.denied
-    const missing = price - game.coins
-    const lack =
-      pay === 'lives'
-        ? fill(t.pactShort, { lives: count(price + 1, t.lives) })
-        : fill(form(missing, t.short), { n: missing })
-    hint(sale(game.denied) + '\n' + lack)
-  }
 }
 // A run restarts from its first tower, on a new seed unless its own is given.
 function restart(seed) {
@@ -554,43 +352,35 @@ function restart(seed) {
   storeGame(null)
   start(game.levelId === 'run' ? newRun(game.mode, seed) : newGame(game.mode, game.levelId, game.hero))
 }
-// What a game has done so far. A run that is over has no use for its wallet, only for what it earned.
+// The only descriptions in the game are in pause, for what is actually equipped.
+function inventory() {
+  const item = (image, name, line) => '<li>' + image + '<span><strong>' + name + '</strong><small>' + line + '</small></span></li>'
+  const items = (game.weave?.sewn || []).map((key) => item(emblem(key), ...t.threads[key]))
+  if (content.forms[game.form]) items.push(item(badge(game.form), t[game.form], t.forms[game.form]))
+  for (const key of owned(game)) {
+    const description = idle(key, game.form) ? note(key) : effect(key)
+    items.push(item(badge(key), ranked(key, t.ranked), description))
+  }
+  const hazard = twist(game)
+  if (hazard) items.push(item(badge(hazard), t[hazard], t.twists[hazard]))
+  return items.length ? '<ul class="notes">' + items.join('') + '</ul>' : ''
+}
 function summary(over) {
-  // A power that the form in use ignores, or takes only a part of, says so under its name.
-  const powers = owned(game)
-    .map((name) => {
-      const lost = note(name)
-      const mark = idle(name, game.form) ? '<span class="idle">' + badge(name) + '</span>' : badge(name)
-      return row(mark + t[name] + (lost && '<small>' + lost + '</small>'), ranked(name, t.rank))
-    })
-    .join('')
   return (
+    (over ? '' : inventory()) +
     towerRow(game) +
     stageRow(game) +
-    perilRow(game) +
     (over && game.offers ? '' : row(t.coin, wallet(game))) +
     (game.offers ? row(t.earned, game.earned) : '') +
     row(t.kill, game.kills) +
     row(t.time, Math.floor(game.elapsed / 60) + ':' + String(Math.floor(game.elapsed % 60)).padStart(2, '0')) +
-    (game.seed === undefined ? '' : row(t.seed, seedText(game.seed))) +
-    shapeRow(game) +
-    (powers || (game.powers ? row(t.powers, t.none) : ''))
+    (game.seed === undefined ? '' : row(t.seed, seedText(game.seed)))
   )
 }
 // Between two towers of a run: what the guardian left and what the next tower asks for. That tower
 // is already the saved game, so closing the dialog or the page loses nothing.
 function onward(next) {
-  const { health, boss } = content.loops
-  const percent = (share) => Math.round(next.loop * share * 100)
-  let ahead = fill(t.tougher, { n: next.loop + 1, x: percent(health), y: percent(boss) })
-  if (stages(next) > stages(game)) ahead += ' ' + t.longer
-  if (harm(next) > harm(game)) ahead += ' ' + fill(t.harsher, { lives: count(harm(next), t.lives) })
-  // Each tower beaten imposes one more twist on a stretch of the next.
-  const perils = next.twists.filter(Boolean).length
-  if (perils) ahead += ' ' + fill(form(perils, t.imposed), { n: perils })
-  let html = para(fill(t.purse, { coins: count(game.purse, t.coins), total: next.coins })) + para(ahead)
-  if (game.mode === 'practice') html += para(t.training)
-  else if (data.stats.win === 1) html += para(t.unlocked)
+  const html = row(t.coin, '+' + game.purse)
   const actions = [
     [t.nextTower, () => start(next)],
     [t.endRun, ending],
@@ -617,8 +407,6 @@ function finish() {
   }
   let html = summary(true)
   if (game.custom) html += para(t.custom)
-  else if (won && game.mode === 'practice') html += para(t.training)
-  else if (won && data.stats.win === 1) html += para(t.unlocked)
   const exit = game.custom ? edit : home
   const actions = [
     [won ? t.again : t.restart, restart],
@@ -650,17 +438,59 @@ function pause() {
 $('pauseGame').onclick = pause
 
 const pressed = new Map()
-const input = {}
+const input = { assist: true }
+const tapped = new Set()
+const aimKeys = { west: [-1, 0], east: [1, 0], north: [0, 1], south: [0, -1] }
+const loom = $('loom')
+function choose() {
+  stop()
+  storeGame(game)
+  drawGame(ctx, game)
+  loom.replaceChildren()
+  const options = pair(game)
+  for (const [i, key] of options.entries()) {
+    const button = document.createElement('button')
+    button.className = 'thread'
+    button.style.setProperty('--silk', threads[key])
+    button.innerHTML = emblem(key) + '<b aria-hidden="true">' + (i + 1) + '</b>'
+    button.onclick = () => {
+      if (!sew(game, key)) return
+      loom.close()
+      strip()
+      storeGame(game)
+      resume()
+      sound('premio')
+    }
+    loom.append(button)
+  }
+  loom.showModal()
+  loom.firstChild.focus()
+}
+loom.oncancel = (e) => {
+  e.preventDefault()
+  loom.close()
+  home()
+}
+loom.onkeydown = (e) => {
+  if (e.repeat) return e.preventDefault()
+  if (e.code === 'ArrowLeft' || e.code === 'KeyA') loom.firstChild.focus()
+  if (e.code === 'ArrowRight' || e.code === 'KeyD') loom.lastChild.focus()
+  if (e.code === 'Digit1') loom.firstChild.click()
+  if (e.code === 'Digit2') loom.lastChild.click()
+}
+
 let last, elapsed
 function stop() {
   running = false
   cancelAnimationFrame(frameId)
   song(null)
   pressed.clear()
+  tapped.clear()
   input.jump = input.dash = input.fire = false
   document.querySelectorAll('.pressed').forEach((el) => el.classList.remove('pressed'))
 }
 function resume() {
+  if (pair(game)) return choose()
   enableSound(data.sound)
   playMusic()
   running = true
@@ -672,13 +502,24 @@ function frame(now) {
   elapsed += Math.min((now - last) / 1000, 0.1)
   last = now
   input.left = input.right = false
+  input.aimX = input.aimY = 0
   let firing = false
-  for (const action of pressed.values()) {
-    if (action === 'fire') firing = true
-    if (action === 'left' || action === 'right') input[action] = true
+  for (const action of [...tapped, ...pressed.values()]) {
+    if (action === 'fire' || action === 'fireJump') firing = true
+    if (action === 'left' || action === 'right') {
+      input.left = action === 'left'
+      input.right = action === 'right'
+    }
+    const aim = aimKeys[action]
+    if (aim) {
+      input.aimX = aim[0] || input.aimX
+      input.aimY = aim[1] || input.aimY
+    }
   }
+  firing ||= !!(input.aimX || input.aimY)
   input.fire ||= firing
   while (elapsed >= dt && game.status === 'playing') {
+    tapped.clear()
     step(game, input, event)
     input.jump = input.dash = false
     input.fire = firing
@@ -686,18 +527,7 @@ function frame(now) {
   }
   drawGame(ctx, game)
   if (game.status !== 'playing') return finish()
-  // A shop dealt when the llama is already in its stretch, as at the foot of a later tower, is told
-  // now. The others are told on reaching their stretch.
-  if (game.offered !== dealt) {
-    dealt = game.offered
-    if (game.offers[dealt - 1]?.tramo === game.tramo && wares().length) hint(arrival())
-  }
-  if (game.elapsed > hintUntil) {
-    // Next to a closed chest the count stays up, without clearing and writing it again.
-    if (game.chest && game.player.y >= game.chest.y - 5 && game.coins < game.goal)
-      hint(t.need + ': ' + (game.goal - game.coins))
-    else if ($('hint').textContent) $('hint').textContent = ''
-  }
+  if (game.player.grounded && pair(game)) return choose()
   frameId = requestAnimationFrame(frame)
 }
 function background() {
@@ -719,15 +549,18 @@ const keyboard = {
   Space: 'jump',
   KeyX: 'fire',
   KeyF: 'fire',
-  ShiftLeft: 'dash',
-  ShiftRight: 'dash',
+  KeyI: 'north',
+  KeyJ: 'west',
+  KeyK: 'south',
+  KeyL: 'east',
 }
 function press(id, key) {
   pressed.set(id, key)
+  if (aimKeys[key]) tapped.add(key)
   if (key === 'jump' || key === 'fire' || key === 'dash') input[key] = true
 }
 window.addEventListener('keydown', (e) => {
-  if (modal.open || e.altKey || e.ctrlKey || e.metaKey) return
+  if (modal.open || loom.open || e.altKey || e.ctrlKey || e.metaKey) return
   if (running && keyboard[e.code]) {
     e.preventDefault()
     if (!e.repeat) press(e.code, keyboard[e.code])
@@ -742,17 +575,53 @@ window.addEventListener('keydown', (e) => {
   }
 })
 window.addEventListener('keyup', (e) => pressed.delete(e.code))
-for (const el of document.querySelectorAll('[data-key]')) {
+const pads = [...document.querySelectorAll('[data-key]:not([hidden])')]
+function lightPads() {
+  const down = new Set(pressed.values())
+  if (down.has('north') || down.has('south')) down.add('fire')
+  for (const pad of pads) {
+    const key = pad.dataset.key
+    pad.classList.toggle('pressed', down.has(key) || (down.has('fireJump') && ['fire', 'jump'].includes(key)))
+  }
+}
+for (const el of pads) {
   el.onpointerdown = (e) => {
     if (!running) return
     e.preventDefault()
     el.setPointerCapture(e.pointerId)
-    el.classList.add('pressed')
     press(e.pointerId, el.dataset.key)
+    lightPads()
   }
-  el.onlostpointercapture = (e) => {
+  el.onpointermove = (e) => {
+    if (!running || !pressed.has(e.pointerId)) return
+    const old = pressed.get(e.pointerId)
+    const key = el.dataset.key
+    // Capturing the finger keeps the pad engaged even in the gap between buttons.
+    if (key === 'left' || key === 'right') {
+      const middle = (pads[0].getBoundingClientRect().right + pads[1].getBoundingClientRect().left) / 2
+      pressed.set(e.pointerId, e.clientX < middle ? 'left' : 'right')
+    } else {
+      const jump = pads.find((pad) => pad.dataset.key === 'jump').getBoundingClientRect()
+      const fire = pads.find((pad) => pad.dataset.key === 'fire').getBoundingClientRect()
+      const onJump = e.clientX > (jump.left + fire.right) / 2
+      if (!onJump && e.clientY < fire.top - 6) {
+        pressed.set(e.pointerId, 'north')
+        lightPads()
+        return
+      }
+      if (!onJump && e.clientY > fire.bottom + 5) {
+        pressed.set(e.pointerId, 'south')
+        lightPads()
+        return
+      }
+      if (key === 'fire' && onJump && old !== 'fireJump') input.jump = true
+      pressed.set(e.pointerId, onJump ? (key === 'fire' ? 'fireJump' : 'jump') : 'fire')
+    }
+    lightPads()
+  }
+  el.onpointerup = el.onpointercancel = el.onlostpointercapture = (e) => {
     pressed.delete(e.pointerId)
-    el.classList.remove('pressed')
+    lightPads()
   }
   el.oncontextmenu = (e) => e.preventDefault()
 }

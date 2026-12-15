@@ -1,7 +1,7 @@
 // The backdrop is 272 × 340 native pixels, with 8 px of overscan on each side.
 // Absolute positions avoid drift on turns, pauses and saved-game restores.
 export function layerOffsets({ player, camera, width, boss }) {
-  const x = (player.x / width - 0.5) * 16
+  const x = (Math.min(1, Math.max(0, player.x / width)) - 0.5) * 16
   const lift = player.y - camera - (boss ? 1 : 0)
   return {
     wallX: -8 - Math.round(x),

@@ -32,6 +32,21 @@ const kinds = {
   M: { grounded: false, down: 6, up: 1, side: 5 },
   S: { grounded: true },
   H: { grounded: true, shooter: true, down: 3, up: 3, side: 7.5 },
+  // The bestiary of the upper towers.
+  P: { grounded: true, shooter: true, down: 1, up: 5, side: 6 },
+  T: { grounded: false, down: 6, up: 0, side: 1.3 },
+  A: { grounded: true, shooter: true, down: 4, up: 3, side: 7 },
+  Q: { grounded: false, down: 6, up: 1, side: 7 },
+  G: { grounded: true, down: 0, up: 1, side: 3.5 },
+  R: { grounded: true },
+  V: { grounded: true },
+  K: { grounded: false, down: 4, up: 3, side: 3.6 },
+  N: { grounded: false, down: 4, up: 4, side: 4 },
+  U: { grounded: false, down: 6, up: 0, side: 4 },
+  Z: { grounded: true, shooter: true, down: 1, up: 1, side: 7.5 },
+  F: { grounded: true, down: 2, up: 2, side: 2 },
+  X: { grounded: false, down: 6, up: 1, side: 4 },
+  J: { grounded: true, down: 4, up: 4, side: 5 },
 }
 // Rows a zone may span. A walker with no zone only threatens its own ledge and an unknown flyer
 // the three rows under it.
@@ -224,7 +239,7 @@ function layout(rnd, world, t, safe) {
       steps = int(rnd, ...style.steps) - 1
     }
     if (rnd() < style.turn) dir = -dir
-    // The first ledge holds the power offer and the last one opens the next tramo.
+    // The first ledge can hold the challenge banners and the last one opens the next tramo.
     const wide = safe || index === 0 || index === rises.length - 1
     const p = advance(rnd, world, from, rise, wide ? [5] : shuffle(rnd, [3, 4, 4, 5]), style, dir)
     if (!p) return
@@ -318,7 +333,14 @@ function spots(world, p, foe, level) {
   const { grid } = world
   if (foe.grounded) {
     if (p.b - p.a < 3 || (foe.shooter && p.kind !== 'main')) return []
-    if (level < 2) return (level ? p.foes.some((f) => f.grounded) : p.foes.length) ? [] : [[p.y - 1, far]]
+    // Later towers may put a second walker on a ledge of four cells or more, two cells nearer.
+    const cap = p.b - p.a >= 4 ? world.crowd || 1 : 1
+    const walkers = p.foes.filter((f) => f.grounded).length
+    if (level < 2) {
+      if ((level ? walkers : p.foes.length) >= cap) return []
+      const col = far + 2 * walkers * inward
+      return grid[p.y - 1][col] === '#' ? [[p.y - 1, col]] : []
+    }
     return range(0, p.b - p.a - 2)
       .map((i) => [p.y - 1, far + i * inward])
       .filter(([row, col]) => grid[row][col] === '#')
@@ -378,7 +400,7 @@ function populate(rnd, world, t, ledges, foes, relaxed) {
     due = 0
   for (let stretch = 0; stretch < 4; stretch++) {
     const group = open.filter((p) => Math.min(3, Math.floor(p.index / 10)) === stretch)
-    const mix = order(rnd, foes).slice(0, 2)
+    const mix = order(rnd, foes).slice(0, world.variety || 2)
     seen += group.length
     const quota = Math.round((total * seen) / open.length) - due
     due += quota
@@ -389,7 +411,7 @@ function populate(rnd, world, t, ledges, foes, relaxed) {
   while (placed.length) placed.pop()()
 }
 
-function build(seed, { encounters: table = encounters, attempts = 8, tramos: count = tramoCount, level = 0, families: names, tables } = {}) {
+function build(seed, { encounters: table = encounters, attempts = 8, tramos: count = tramoCount, level = 0, families: names, tables, variety = 2, crowd = 1 } = {}) {
   const ground = { y: 0, a: 0, b: cols }
   const world = {
     floors: [[ground]],
@@ -400,6 +422,8 @@ function build(seed, { encounters: table = encounters, attempts = 8, tramos: cou
     grid: range(1, tramoRows * count).map(() => Array(cols).fill('.')),
     offers: [],
     tramos: [],
+    variety,
+    crowd,
   }
   for (let t = 0; t < count; t++) {
     const from = t * tramoRows
@@ -444,7 +468,8 @@ function build(seed, { encounters: table = encounters, attempts = 8, tramos: cou
 // options.attempts: tries per tramo before the safe staircase.
 // options.tramos: how many stretches the tower has, ten by default. options.level: steps of the
 // scale of enemies to skip. options.families and options.tables: the environment and the list of
-// foes of each stretch, in place of the pairs above.
+// foes of each stretch, in place of the pairs above. options.variety: how many types a stretch of ten
+// jumps mixes, two by default. options.crowd: walkers a wide ledge may hold, one by default.
 export function generate(seed, options) {
   seed >>>= 0
   const { grid, offers, tramos } = build(seed, options)

@@ -1,6 +1,8 @@
 import { platforms, tower } from './level.js'
 import { content } from './content.js'
-import { brains } from './enemies.js'
+import { has, nearest, steer, sparks, rebound, moth } from './threads.js'
+import { brains, landing } from './enemies.js'
+import { random } from './generator.js'
 
 export const modes = { practice: 20, easy: 7, normal: 3, hard: 1 }
 export const dt = 1 / 120
@@ -73,7 +75,7 @@ export function arms(g, catalog = content) {
 
 // The twist of the stretch the llama is in, if any.
 export function twist(g, catalog = content) {
-  if (!g.twists || g.boss) return null
+  if (!g.twists || g.boss || g.inside !== undefined) return null
   const name = g.twists[zone(g, g.player.y)]
   return catalog.twists?.[name] ? name : null
 }
@@ -207,7 +209,11 @@ export function newGame(mode, level = 'tower', hero = 'llama', catalog = content
     Object.assign(g, { seed: built.seed, generator: built.version, offers: built.offers, loop: built.loop || 0 })
     Object.assign(g, { tramo: 0, powers: {}, picks: [], offered: 0, earned: 0, twists: [...(built.twists || [])] })
     const tough = 1 + g.loop * catalog.loops.health
-    for (const e of g.enemies) e.hp = Math.round(e.hp * tough)
+    for (const e of g.enemies) {
+      e.vitality = e.hp = Math.round((catalog.enemies[e.type].runHealth ?? e.hp) * tough)
+    }
+    mark(g, catalog)
+    g.rooms = sideRooms(g, catalog)
     // The environment of each stretch, for its tiles and for what its floor does.
     if (built.tramos) {
       g.grounds = built.tramos.map((tramo) => tramo.family)
@@ -220,8 +226,35 @@ export function newGame(mode, level = 'tower', hero = 'llama', catalog = content
   return g
 }
 
-// Upgrade snapshots from the first PWA without invalidating progress.
+// Each tower after the first gives more of its enemies a mark, drawn from the seed of the run.
+function mark(g, catalog) {
+  const { mods, modded } = catalog
+  if (!mods || !modded || !g.loop) return
+  const kinds = Object.keys(mods)
+  const rnd = random((g.seed ^ Math.imul(g.loop + 1, 0x2c1b3c6d) ^ 0x6d0d5) >>> 0)
+  const chance = Math.min(modded.most, modded.chance * g.loop)
+  const second = Math.max(0, modded.second * (g.loop - modded.twice + 1))
+  for (const e of g.enemies) {
+    if (rnd() >= chance) continue
+    const picked = [kinds[Math.floor(rnd() * kinds.length)]]
+    if (rnd() < second) {
+      const other = kinds.filter((k) => k !== picked[0])
+      picked.push(other[Math.floor(rnd() * other.length)])
+    }
+    e.mods = picked
+    for (const name of picked) {
+      const def = mods[name]
+      if (name === 'blindado') e.vitality = e.hp = Math.ceil(e.hp * def.health)
+      if (name === 'dorado') e.vitality = e.hp = e.hp + def.health
+    }
+  }
+}
+const marked = (e, name) => !!e.mods?.includes(name)
+
+// Older run layouts have shops on the main path and incompatible enemy state.
 export function restore(g, catalog = content) {
+  if (g.offers && !Array.isArray(g.rooms)) return null
+  if (g.inside !== undefined && (!g.rooms?.[g.inside]?.opened || !Number.isFinite(g.entered))) return null
   g.levelId ??= 'tower'
   g.hero ??= 'llama'
   const def = catalog.levels[g.levelId]
@@ -257,13 +290,6 @@ export function restore(g, catalog = content) {
     g.loop ??= 0
     g.twists ??= []
     g.earned ??= g.coins
-    // Runs saved when coins opened the chest and offers were free.
-    g.goal = Math.min(g.goal, def.goal ?? g.goal)
-    for (const pick of g.picks) {
-      pick.pay ??= 'coins'
-      pick.hold ??= 0
-      pick.price ??= price(g, pick, catalog)
-    }
   }
   return g
 }
@@ -278,6 +304,9 @@ function enterArena(g, emit, catalog) {
   // The dare of the last stretch pays at the chest, and its tide stays below.
   if (g.dare) prize(g, emit, catalog)
   delete g.tide
+  delete g.stitch
+  delete g.pulses
+  delete g.fallen
   const finale = catalog.levels[g.levelId].finale
   const def = catalog.bosses[finale.boss]
   const [x, y] = finale.position
@@ -303,6 +332,7 @@ function enterArena(g, emit, catalog) {
     boss,
   })
   if (g.picks) g.picks = []
+  if (g.rooms) g.rooms = []
   follow(g)
   emit('boss')
 }
@@ -325,10 +355,11 @@ function fire(g, actor, id, dir, catalog, emit) {
   if (attack.sound) emit(attack.sound)
 }
 
-function hurt(g, emit, catalog) {
+function hurt(g, emit, catalog, source) {
   const p = g.player
   if (p.immune > 0) return
   p.immune = 1
+  if (source) g.hazardHit = { at: g.elapsed, source }
   if (p.shield > 0) {
     p.shield--
     p.broke = g.elapsed
@@ -384,6 +415,7 @@ function move(g, input, emit, catalog) {
   p.grace = p.grounded ? 0.09 : p.grace - dt
   p.buffer = input.jump ? 0.12 : p.buffer - dt
   const ground = p.buffer > 0 && p.grace > 0
+  const airborne = !p.grounded
   const leap = ground || (jump && p.air < airJumps(g, hero))
   if (leap) {
     // Any jump cuts a burst short.
@@ -393,6 +425,9 @@ function move(g, input, emit, catalog) {
     else {
       p.air++
       pose('double')
+    }
+    if (has(g, 'moon')) {
+      for (const dir of [-1, 1]) g.shots.push({ type: 'drop', enemy: false, thread: 'moon', x: p.x, y: p.y + 1, vx: dir * 7, vy: 19, ttl: 0.48 })
     }
     emit('salto')
   }
@@ -428,6 +463,10 @@ function move(g, input, emit, catalog) {
   p.x = clamp(p.x + (p.vx + drift) * dt, 0.5, g.width - 0.5)
   const floor = terrain(g, catalog)
   p.grounded = burst ? supported(g, p, hero.radius) : gravity(g, p, hero.radius, floor?.fall)
+  if (airborne && p.grounded && has(g, 'bell') && !(p.bell > g.elapsed)) {
+    p.bell = g.elapsed + 0.85
+    pulse(g, p.x, p.y + 0.5, 'bell', 3.2, emit, catalog)
+  }
   // Hot ground hurts a llama that stands still on it for too long. A step to the side is enough.
   if (floor?.burn && p.grounded && !p.vx) {
     p.still = (p.still || 0) + dt
@@ -446,19 +485,39 @@ function move(g, input, emit, catalog) {
     const form = catalog.forms?.[attack.form]
     p.cooldown = attack.wait
     const first = g.shots.length
-    fire(g, p, hero.attack, p.dir, catalog, emit)
+    const facing = input.aimX || p.dir
+    const manual = input.aimX || input.aimY
+    const target = !manual && input.assist && !form?.rise && nearest(g, p.x, p.y + 1, 5.5, facing)
+    const eye = has(g, 'eye') && ((p.focus = (p.focus || 0) + 1) % 3 === 1)
+    fire(g, p, hero.attack, facing, catalog, emit)
     for (const shot of g.shots.slice(first)) {
-      shot.vx = p.dir * attack.speed
+      shot.vx = facing * attack.speed
+      if (manual) {
+        shot.x = p.x + (input.aimX || 0) * catalog.attacks[hero.attack].offset
+        steer(shot, { x: shot.x + (input.aimX || 0), y: shot.y + (input.aimY || 0) }, attack.speed)
+      } else if (target) steer(shot, target, attack.speed)
+      if (eye) shot.thread = 'eye'
       if (attack.damage > 1) shot.damage = attack.damage
+      if (eye) shot.damage = attack.damage + 1
       if (attack.size > 1) shot.size = attack.size
       if (!form) continue
       shot.form = attack.form
       // A burst remembers where it left, a lob starts upwards and a lance tells its wounds apart.
       if (form.range) shot.from = shot.x
-      if (form.rise) shot.vy = form.rise
+      if (form.rise) shot.vy = (shot.vy || 0) + form.rise
       if (form.pierce) shot.mark = p.marks = (p.marks || 0) + 1
     }
     fan(g, first, attack.count, catalog)
+    if (has(g, 'moth') && !(p.moth > g.elapsed)) {
+      const pet = moth(p, g.elapsed)
+      const aim = nearest(g, pet.x, pet.y, 9)
+      if (aim) {
+        const shot = { ...pet, type: 'drop', enemy: false, thread: 'moth', ttl: 0.85, damage: attack.damage }
+        steer(shot, aim, 15)
+        g.shots.push(shot)
+        p.moth = g.elapsed + 0.85
+      }
+    }
   }
   follow(g)
 }
@@ -472,8 +531,12 @@ function fan(g, first, n, catalog) {
   for (const shot of g.shots.slice(first)) {
     shot.volley = p.volley
     for (let k = 1; k <= n; k++)
-      for (const side of [1, -1])
-        g.shots.push({ ...shot, vy: (shot.vy || 0) + side * k * catalog.powers.abanico.lean * Math.abs(shot.vx) })
+      for (const side of [1, -1]) {
+        const tilt = side * k * catalog.powers.abanico.lean
+        const rise = shot.vy || 0
+        const vx = shot.form === 'arco' ? shot.vx : shot.vx - tilt * rise * Math.sign(shot.vx || 1)
+        g.shots.push({ ...shot, vx, vy: rise + tilt * Math.abs(shot.vx) })
+      }
   }
 }
 
@@ -510,14 +573,62 @@ function spent(g, power, catalog) {
 const open = (g, catalog) =>
   [...Object.keys(catalog.powers), ...Object.keys(catalog.forms || {})].filter((name) => !spent(g, name, catalog))
 
-// A dare instead of a shop: two banners, each with a twist for the stretch ahead and the prize
-// for leaving it behind. The first tower brings one in a fixed stretch, later ones by chance, and
-// never where the tower already imposes a twist.
-function dare(g, offer, key, catalog) {
+// Use a separate stream for each stretch so exploring never rerolls the tower.
+const offerKey = (g, tramo) => tramo + 1 + 16 * cycle(g)
+function dareRoll(g, tramo, catalog) {
   const def = catalog.dares
-  if (!def || !catalog.twists || g.twists[offer.tramo]) return false
-  const next = mulberry((g.seed ^ Math.imul(key, 0x85ebca6b)) >>> 0)
-  if (cycle(g) ? next() >= def.chance : offer.tramo !== def.first) return false
+  if (!def || !catalog.twists || g.twists[tramo]) return
+  const next = mulberry(g.seed ^ Math.imul(offerKey(g, tramo), 0x85ebca6b))
+  if (cycle(g) ? next() < def.chance : tramo === def.first) return next
+}
+
+// Only open passages from real, unoccupied ledges touching the wall. Keep
+// the main route intact and leave space on both sides of each transition.
+function sideRooms(g, catalog) {
+  if (!g.offers || g.offers.length < 2) return []
+  const next = mulberry(g.seed ^ Math.imul(cycle(g) + 1, 0x67f385b1))
+  const draw = (list) => list.splice(Math.floor(next() * list.length), 1)[0]
+  const occupied = new Set(g.enemies.map((e) => e.y))
+  const options = []
+  for (const { tramo, y: start } of g.offers) {
+    if ((!cycle(g) && tramo < catalog.shop.from) || dareRoll(g, tramo, catalog)) continue
+    const ledges = []
+    const end = (tramo + 1) * g.height / g.offers.length
+    for (let y = start + 8; y < end - 7; y++) {
+      if (occupied.has(y)) continue
+      for (const [a, b] of g.floors[y] || []) {
+        if (a === 0 || b === g.width) ledges.push({ tramo, y, side: a === 0 ? -1 : 1 })
+      }
+    }
+    if (ledges.length) options.push(ledges)
+  }
+  // Exceptionally a tower has no empty edge in those stretches. Extend
+  // the nearer end of one safe landing so there is always a way in.
+  if (!options.length) {
+    const offer = g.offers.find(o => o.tramo >= catalog.shop.from && !dareRoll(g, o.tramo, catalog)) || g.offers[0]
+    const { tramo, y } = offer
+    const span = g.floors[y]?.find(([a,b]) => a <= offer.x[0] && b > offer.x[0])
+    if (!span) return []
+    const side = span[0] < g.width - span[1] ? -1 : 1
+    span[side < 0 ? 0 : 1] = side < 0 ? 0 : g.width
+    options.push([{ tramo, y, side }])
+  }
+  const kinds = ['free', 'coins', 'lives', 'secret']
+  const count = options.length > 1 && next() < 0.65 ? 2 : 1
+  const rooms = []
+  while (rooms.length < count) {
+    const door = draw(draw(options))
+    const kind = draw(kinds)
+    const price = kind === 'coins' ? catalog.shop.entry : kind === 'lives' ? 1 : 0
+    rooms.push({ ...door, kind, price, opened: false, hold: 0 })
+  }
+  return rooms.sort((a, b) => a.y - b.y)
+}
+
+function dare(g, offer, catalog) {
+  const def = catalog.dares
+  const next = dareRoll(g, offer.tramo, catalog)
+  if (!next) return
   const draw = (list) => list.splice(Math.floor(next() * list.length), 1)[0]
   const twists = Object.keys(catalog.twists)
   const powers = open(g, catalog)
@@ -526,7 +637,6 @@ function dare(g, offer, key, catalog) {
     const power = powers.length && next() < def.power ? draw(powers) : draw(plain)
     g.picks.push({ tramo: offer.tramo, x, y: offer.y + 0.55, power, twist: draw(twists), pay: 'reto', price: 0, hold: 0 })
   }
-  return true
 }
 
 // A twist takes hold of its stretch: its enemies toughen, or the tide gathers below it.
@@ -535,7 +645,11 @@ function unfold(g, tramo, catalog) {
   if (!def) return
   if (def.health)
     for (const e of g.enemies)
-      if (!e.elite && zone(g, e.y) === tramo) Object.assign(e, { elite: true, hp: Math.round(e.hp * def.health) })
+      if (!e.elite && zone(g, e.y) === tramo) {
+        e.elite = true
+        e.vitality = Math.round((e.vitality ?? e.hp) * def.health)
+        e.hp = Math.round(e.hp * def.health)
+      }
   if (def.lead && tramo === g.tramo && !g.boss) g.tide = { tramo, y: (tramo * g.height) / g.offers.length - def.lead, rest: 0 }
 }
 
@@ -589,15 +703,11 @@ function prize(g, emit, catalog) {
   emit('premio')
 }
 
-// The shop of a stretch: two offers, one at each end of its first ledge, of which the llama takes
-// one at most. Powers at their top rank are left out. The seed decides, so a run repeats.
-function deal(g, catalog) {
-  const offer = g.offers[g.offered++]
+// A shop is stocked on discovery. Leaving without buying keeps both offers.
+function stock(g, room, catalog) {
   const shop = catalog.shop
-  // The first stretch of a run has none: there is nothing to pay with yet.
-  if (!cycle(g) && offer.tramo < shop.from) return
-  const key = offer.tramo + 1 + 16 * cycle(g)
-  if (dare(g, offer, key, catalog)) return
+  const key = offerKey(g, room.tramo)
+  const center = room.side < 0 ? -9 : g.width + 9
   const next = mulberry((g.seed ^ Math.imul(key, 0x9e3779b1)) >>> 0)
   const left = open(g, catalog)
   const draw = () => (left.length ? left.splice(Math.floor(next() * left.length), 1)[0] : 'corazon')
@@ -605,7 +715,7 @@ function deal(g, catalog) {
   if (next() < shop.pact.chance && pair[0].power !== 'corazon') pair[0].pay = 'lives'
   if (next() < 0.5) pair.reverse()
   pair.forEach(({ power, pay = 'coins' }, i) =>
-    g.picks.push({ tramo: offer.tramo, x: offer.x[i], y: offer.y + 0.55, power, pay, price: 0, hold: 0 }),
+    g.picks.push({ tramo: room.tramo, x: center + (i ? 2.5 : -2.5), y: room.y + 0.55, power, pay, price: 0, hold: 0 }),
   )
   reprice(g, catalog)
 }
@@ -635,7 +745,7 @@ function buy(g, pick, emit, catalog) {
   emit('poder')
 }
 
-// Progress of a run: the stretch reached, the shops coming into view and the offer being bought.
+// Deal the banners independently of the passages along the walls.
 function climb(g, emit, catalog) {
   const p = g.player
   const tramo = Math.min(g.offers.length - 1, Math.floor((p.y * g.offers.length) / g.height))
@@ -646,9 +756,19 @@ function climb(g, emit, catalog) {
     unfold(g, tramo, catalog)
     emit('tramo')
   }
-  while (g.offered < g.offers.length && g.offers[g.offered].y <= g.camera + 18) deal(g, catalog)
+  while (g.offered < g.offers.length && g.offers[g.offered].y <= g.camera + 18) {
+    const offer = g.offers[g.offered++]
+    if (!g.rooms.some(room => room.tramo === offer.tramo)) dare(g, offer, catalog)
+  }
+  browse(g, emit, catalog)
+  flood(g, emit, catalog)
+}
+
+function browse(g, emit, catalog) {
+  const p = g.player
   for (const pick of g.picks) {
-    const on = p.grounded && Math.abs(pick.x - p.x) <= 0.81 && pick.y >= p.y - 0.37 && pick.y <= p.y + 1.65
+    const inPlace = pick.pay === 'reto' ? g.inside === undefined : g.rooms[g.inside]?.tramo === pick.tramo
+    const on = inPlace && p.grounded && Math.abs(pick.x - p.x) <= 0.81 && pick.y >= p.y - 0.37 && pick.y <= p.y + 1.65
     if (!on) {
       pick.hold = 0
       delete pick.told
@@ -669,28 +789,127 @@ function climb(g, emit, catalog) {
       }
       continue
     }
-      // Walking past buys nothing: the llama has to stand on the offer.
+    // Walking past buys nothing: the llama has to stand on the offer.
     pick.hold = Math.abs(p.vx) < 0.01 ? pick.hold + dt : 0
     if (pick.hold >= catalog.shop.hold) {
       buy(g, pick, emit, catalog)
       break
     }
   }
-  flood(g, emit, catalog)
+}
+
+// Lean against the jamb deliberately. Sliding on ice or brushing it in
+// midair cannot spend a life. A discovered passage stays open both ways.
+const threshold = (g, room) => room.side < 0 ? 0.5 : g.width - 0.5
+const direction = input => Number(!!input.right) - Number(!!input.left)
+export const admits = (g, room) => room.opened || (room.kind === 'lives' ? g.player.hp > room.price : g.coins >= room.price)
+
+function knock(g, input, emit, catalog) {
+  const p = g.player
+  for (const [index, room] of g.rooms.entries()) {
+    if (!p.grounded || p.y !== room.y || p.x !== threshold(g, room) || direction(input) !== room.side) {
+      room.hold = 0
+      continue
+    }
+    if (!admits(g, room)) {
+      if (!room.hold) emit('caro')
+      room.hold = -1
+      continue
+    }
+    room.hold = Math.max(0, room.hold) + dt
+    if (room.hold < (room.opened ? 0.1 : catalog.shop.knock)) continue
+    room.hold = 0
+    g.inside = index
+    g.entered = g.elapsed
+    p.action = null
+    p.still = p.vx = 0
+    if (!room.opened) {
+      room.opened = true
+      if (room.kind === 'lives') p.hp -= room.price
+      else g.coins -= room.price
+      stock(g, room, catalog)
+      emit('puerta')
+    }
+    return
+  }
+}
+
+// The tower waits while the llama walks through the alcove. Pan with
+// distance from the entrance and meet the original camera exactly on exit.
+function visit(g, input, emit, catalog) {
+  const room = g.rooms[g.inside]
+  const p = g.player
+  const edge = threshold(g, room)
+  const hero = catalog.heroes[g.hero]
+  // Finish stepping through the threshold even if the player releases
+  // the button just as the toll is taken. Reversing always takes priority.
+  const entering = g.elapsed - g.entered < 0.16
+  const dir = direction(input) || (entering ? room.side : 0)
+  if (dir) p.dir = dir
+  p.vx = dir * hero.speed
+  p.cooldown -= dt
+  p.immune -= dt
+  const depth = clamp(room.side * (p.x + p.vx * dt - edge), 0, 15)
+  p.x = edge + room.side * depth
+  g.cameraX = room.side * Math.min(16, 1.85 * depth)
+  if (p.grounded && input.jump && !p.jumpHeld) {
+    p.vy = hero.jump
+    emit('salto')
+  }
+  p.jumpHeld = !!input.jump
+  p.vy -= 53 * dt
+  p.y = Math.max(room.y, p.y + p.vy * dt)
+  p.grounded = p.y === room.y
+  if (p.grounded) p.vy = 0
+  browse(g, emit, catalog)
+  if (!depth && dir === -room.side) {
+    const pause = g.elapsed - g.entered
+    if (g.stitch) g.stitch.at += pause
+    if (g.restitch) g.restitch += pause
+    for (const e of g.enemies) {
+      if (e.action) e.since += pause
+      if (e.column) e.column.end += pause
+    }
+    delete g.entered
+    delete g.inside
+    p.vx = 0
+    p.immune = Math.max(p.immune, 0.45)
+    follow(g)
+  }
 }
 
 // An enemy takes damage. True when it falls.
 function wound(g, i, damage, emit, catalog) {
   const p = g.player
   const e = g.enemies[i]
+  const intact = e.hp === e.vitality
   e.hp -= damage
   if (e.hp > 0) {
+    // Breaking the plume interrupts a guard just once. Later hits cannot
+    // pin the same guard down while it winds up a second attack.
+    if (intact && e.type === 'E') {
+      delete e.lock
+      e.aim = 0
+      e.delay = Math.max(e.delay, 0.62)
+    }
     e.hit = 0.18
+    e.mend = 0
+    if (marked(e, 'espinoso')) {
+      const def = catalog.mods.espinoso
+      const spine = { type: def.shot, enemy: true, x: e.x, y: e.y + 0.8, ttl: 1.6 }
+      steer(spine, { x: p.x, y: p.y + 0.7 }, def.speed)
+      g.shots.push(spine)
+    }
     emit('danoboss')
     return false
   }
   g.enemies.splice(i, 1)
   g.kills++
+  if (g.offers) {
+    g.fallen = (g.fallen || []).filter((v) => g.elapsed - v.at < 0.4)
+    g.fallen.push({ x: e.x, y: e.y + 0.7, at: g.elapsed, type: e.type })
+    if (has(g, 'thorn')) sparks(g, e.x, e.y + 0.7, 'thorn', 6, 12)
+  }
   emit('kill')
   const fang = rank(g, 'colmillo')
   if (fang && (g.fangs = (g.fangs || 0) + 1) >= catalog.powers.colmillo.kills[fang - 1]) {
@@ -702,6 +921,12 @@ function wound(g, i, damage, emit, catalog) {
     g.greed = 0
     g.coins++
     g.earned++
+    emit('coin')
+  }
+  if (marked(e, 'dorado')) {
+    const coins = catalog.mods.dorado.coins
+    g.coins += coins
+    if (g.earned !== undefined) g.earned += coins
     emit('coin')
   }
   // An elite leaves coins of its own.
@@ -727,6 +952,91 @@ function blast(g, shot, emit, catalog) {
   emit('estallido')
 }
 
+// A landing clears nearby fire. A coin sends out a hotter, wider ring.
+function pulse(g, x, y, thread, r, emit, catalog) {
+  g.pulses = (g.pulses || []).filter((ring) => g.elapsed - ring.at < 0.35)
+  g.pulses.push({ x, y, thread, r, at: g.elapsed })
+  if (thread === 'bell') g.shots = g.shots.filter((s) => !s.enemy || Math.hypot(s.x - x, s.y - y) > r)
+  for (let i = g.enemies.length - 1; i >= 0; i--) {
+    const e = g.enemies[i]
+    if (Math.hypot(e.x - x, e.y + 0.75 - y) <= r) wound(g, i, 1, emit, catalog)
+  }
+}
+
+// A fixed line from the visible muzzle to the position at the start of the tell.
+// Neither turning away nor changing floors during the warning changes the shot.
+function aimTurn(e, g, def, emit, catalog) {
+  const p = g.player, attack = catalog.attacks[def.attack]
+  const { range, vertical, windup } = def.aimed
+  const dx = p.x - e.x, dy = p.y - e.y
+  const facing = e.lock ? e.facing : Math.sign(dx) || e.dir
+  const x = e.x + facing * attack.offset, y = e.y + attack.pattern[0][0]
+  const visible = x > g.cameraX && x < g.cameraX + 16 && y > g.camera && y < g.camera + 15.8 &&
+    Math.hypot(dx, dy) <= sight(g, catalog)
+  if (e.column) {
+    if (g.elapsed >= e.column.end) delete e.column
+    else if (Math.abs(p.x - e.column.x) < 0.65 && Math.abs(p.y - e.column.y + 0.68) < 3.8) hurt(g, emit, catalog, 'columna')
+  }
+  if (e.lock) {
+    e.aim -= dt
+    if (visible && e.aim > 0) return
+    if (visible && e.lock.pillar) {
+      e.column = { ...e.lock, end: g.elapsed + 0.26 }
+      emit('ataqueboss')
+    } else if (visible) {
+      fire(g, e, def.attack, e.facing, catalog, emit)
+      const shot = g.shots.at(-1)
+      steer(shot, e.lock, attack.speed)
+      shot.ttl = 2.4
+    }
+    delete e.lock
+    e.aim = 0
+    e.delay = attack.cooldown
+  } else if (visible && Math.abs(dx) <= range && Math.abs(dy) <= vertical && e.delay <= 0) {
+    const ledge = landing(g)
+    const pillar = !!ledge && def.brain === 'wizard'
+    e.aim = pillar ? 0.65 : windup
+    e.dir = e.facing = facing
+    e.lock = ledge ? { x: ledge.x, y: ledge.y + 0.7, pillar } : { x: p.x, y: p.y + 0.7 }
+  } else e.x = clamp(e.x + e.dir * def.speed * dt, e.min, e.max)
+}
+
+// A pair of enemies winds a red thread across the climb. The two knots stay
+// where they were telegraphed. Defeating either partner breaks the thread.
+function stitch(g, emit, catalog) {
+  const p = g.player
+  if (g.stitch) {
+    const { a, b, at } = g.stitch
+    const age = g.elapsed - at
+    if (age >= 1.35 || !g.enemies.some(e => e.knot === 1) || !g.enemies.some(e => e.knot === 2)) {
+      for (const e of g.enemies) delete e.knot
+      delete g.stitch
+      g.restitch = g.elapsed + 2.2
+    } else if (age >= 0.8) {
+      // Nearest point on the lit segment to the llama's centre.
+      const dx = b.x - a.x, dy = b.y - a.y
+      const x = p.x - a.x, y = p.y + 0.68 - a.y
+      const t = clamp((x * dx + y * dy) / (dx * dx + dy * dy), 0, 1)
+      if (Math.hypot(x - t * dx, y - t * dy) < 0.62) hurt(g, emit, catalog, 'hilo')
+    }
+    return
+  }
+  if (g.elapsed < (g.restitch || 0) || sight(g, catalog) !== Infinity) return
+  const nearby = g.enemies.filter(e => e.y >= p.y - 1 && e.y < g.camera + 14.5 && e.y > g.camera &&
+    zone(g, e.y) === g.tramo && e.y > g.offers[g.tramo].y + 3)
+  for (const first of nearby) {
+    if (first.y > p.y + 4.5) continue
+    const second = nearby.find(e => e.y - first.y >= 2 && e.y - first.y <= 6 && Math.abs(e.x - first.x) >= 3)
+    if (!second) continue
+    first.knot = 1
+    second.knot = 2
+    const knot = e => ({ x: e.x, y: e.y + 0.75 })
+    g.stitch = { a: knot(first), b: knot(second), at: g.elapsed }
+    emit('picado')
+    break
+  }
+}
+
 function guards(g, emit, catalog) {
   const p = g.player
   // What an enemy brain may do besides moving its own actor.
@@ -741,12 +1051,18 @@ function guards(g, emit, catalog) {
     const def = catalog.enemies[e.type]
     const move = hook(def, 'move')
     if (e.hit > 0) e.hit -= dt
-    if (move) move(e, g, dt, api)
+    const aimed = g.offers && def.aimed
+    if (aimed) aimTurn(e, g, def, emit, catalog)
+    else if (move) move(e, g, dt, api)
     else e.x = clamp(e.x + e.dir * def.speed * dt, e.min, e.max)
     if (e.x === e.min) e.dir = 1
     if (e.x === e.max) e.dir = -1
-    e.delay -= dt
-    if (e.aim) {
+    e.delay -= dt * (marked(e, 'furioso') ? catalog.mods.furioso.haste : 1)
+    if (marked(e, 'regenera') && e.hp < e.vitality && (e.mend = (e.mend || 0) + dt) >= catalog.mods.regenera.every) {
+      e.hp++
+      e.mend = 0
+    }
+    if (!aimed && e.aim) {
       e.aim -= dt
       if (e.aim <= 0) {
         fire(g, e, def.attack, e.facing, catalog, emit)
@@ -755,8 +1071,9 @@ function guards(g, emit, catalog) {
     }
     const dx = p.x - e.x
     if (Math.abs(p.y - e.y) > def.reach) continue
-    if (Math.abs(dx) < def.contact) hurt(g, emit, catalog)
-    if (def.attack && e.delay <= 0 && dx * e.dir > 0) {
+    // A faded soul passes through the llama.
+    if (Math.abs(dx) < def.contact && !e.faded) hurt(g, emit, catalog)
+    if (!aimed && def.attack && e.delay <= 0 && dx * e.dir > 0) {
       e.delay = catalog.attacks[def.attack].cooldown
       e.aim = def.windup || dt
       e.facing = e.dir
@@ -780,7 +1097,20 @@ function bossTurn(g, emit, catalog) {
     emit('saltoboss')
   }
   if (Math.abs(b.x - p.x) < 1.03 && p.y < b.y + 2.3 && p.y + 1.25 > b.y) hurt(g, emit, catalog)
-  if (b.delay <= 0 && p.y < b.y + 2.6 && p.y + 1.4 > b.y) {
+  if (g.offers && b.lock) {
+    if ((b.aim -= dt) <= 0) {
+      const orb = { type: 'orb', x: b.x, y: b.y + 1.65, enemy: true, ttl: 2.6 }
+      steer(orb, b.lock, 7)
+      g.shots.push(orb)
+      delete b.lock
+      b.aim = 0
+      b.delay = catalog.attacks[def.attack].cooldown
+      emit('ataqueboss')
+    }
+  } else if (g.offers && b.delay <= 0 && (Math.abs(p.y - b.y) > 2 || (p.x - b.x) * b.dir < 0)) {
+    b.lock = { x: p.x, y: p.y + 0.7 }
+    b.aim = 0.55
+  } else if (b.delay <= 0 && p.y < b.y + 2.6 && p.y + 1.4 > b.y) {
     fire(g, b, def.attack, b.dir, catalog, emit)
     b.delay = catalog.attacks[def.attack].cooldown
   }
@@ -830,12 +1160,25 @@ function impact(g, shot, emit, catalog) {
   const i = g.enemies.findIndex((e) => {
     // A lance wounds each enemy once on its way through.
     if (shot.mark && e.mark === shot.mark) return false
+    if (e.faded) return false
     const def = catalog.enemies[e.type]
     const center = e.x + (def.hitOffset || 0) * (e.aim ? e.facing : e.dir)
     return Math.abs(center - x) < def.hitWidth + grow && y >= e.y + (def.hitBottom ?? -0.1) - grow && y <= e.y + def.height + grow
   })
   if (i === -1) return false
   const e = g.enemies[i]
+  if (has(g, 'storm') && shot.thread !== 'storm' && !shot.chained) {
+    const target = nearest(g, x, y, 6, 0, e)
+    if (target) {
+      shot.chained = true
+      const arc = { type: 'drop', enemy: false, thread: 'storm', x, y, ttl: 0.35, damage: shot.damage || 1 }
+      steer(arc, target, 26)
+      // Start beyond the first victim so the arc cannot be swallowed by it.
+      arc.x += arc.vx * 0.055
+      arc.y += arc.vy * 0.055
+      g.shots.push(arc)
+    }
+  }
   if (form?.radius) {
     blast(g, shot, emit, catalog)
     return true
@@ -852,6 +1195,7 @@ function impact(g, shot, emit, catalog) {
 export function step(g, input = {}, emit = () => {}, catalog = content) {
   if (g.status !== 'playing') return
   g.elapsed += dt
+  if (g.inside !== undefined) return visit(g, input, emit, catalog)
   move(g, input, emit, catalog)
   const p = g.player
   for (let i = g.items.length - 1; i >= 0; i--) {
@@ -881,6 +1225,11 @@ export function step(g, input = {}, emit = () => {}, catalog = content) {
       if (g.earned !== undefined) g.earned++
     }
     emit(item.heart ? 'corazon' : 'coin')
+    if (!item.heart && has(g, 'ember') && !(p.ember > g.elapsed)) {
+      const { radius, perMagnet, cooldown } = catalog.ember
+      p.ember = g.elapsed + cooldown
+      pulse(g, item.x, item.y, 'ember', radius + perMagnet * rank(g, 'iman'), emit, catalog)
+    }
   }
   if (
     g.chest &&
@@ -900,6 +1249,10 @@ export function step(g, input = {}, emit = () => {}, catalog = content) {
     // Enemy shots fly faster in later towers.
     const pace = shot.enemy ? dt * quick(g, catalog) : dt
     const form = !shot.enemy && catalog.forms?.[shot.form]
+    if (shot.thread === 'eye') {
+      const target = nearest(g, shot.x, shot.y, 9)
+      if (target) steer(shot, target, Math.hypot(shot.vx, shot.vy || 0))
+    }
     if (fly) fly(shot, g, pace)
     else {
       // A lob climbs and falls.
@@ -907,9 +1260,13 @@ export function step(g, input = {}, emit = () => {}, catalog = content) {
       shot.x += shot.vx * pace
       if (shot.vy) shot.y += shot.vy * pace
     }
-    let gone = impact(g, shot, emit, catalog)
+    rebound(g, shot)
+    // Vertical shots need a lifetime even in a tower hundreds of rows high.
+    if (shot.ttl === undefined && shot.vy) shot.ttl = 2.5
+    let gone = (shot.ttl !== undefined && (shot.ttl -= pace) <= 0) || impact(g, shot, emit, catalog)
     // A burst that met nothing goes off at the end of its range.
-    if (!gone && form?.range && Math.abs(shot.x - shot.from) >= form.range) {
+    if (form?.range) shot.travel = (shot.travel || 0) + Math.hypot(shot.vx, shot.vy || 0) * pace
+    if (!gone && form?.range && shot.travel >= form.range) {
       blast(g, shot, emit, catalog)
       gone = true
     }
@@ -917,5 +1274,9 @@ export function step(g, input = {}, emit = () => {}, catalog = content) {
     if (g.status !== 'playing') return
   }
   if (g.boss) bossTurn(g, emit, catalog)
-  else guards(g, emit, catalog)
+  else {
+    guards(g, emit, catalog)
+    if (g.offers) stitch(g, emit, catalog)
+    if (g.rooms && g.status === 'playing') knock(g, input, emit, catalog)
+  }
 }

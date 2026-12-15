@@ -41,10 +41,12 @@ export const content = {
       speed: 1.75,
       windup: 0.35,
       attack: 'blade',
+      aimed: { range: 8, vertical: 5, windup: 0.53 },
       reach: 1.18,
       contact: 0.64,
       hitWidth: 0.61,
       health: 1,
+      runHealth: 3,
       height: 1.67,
     },
     ...extra.enemies,
@@ -77,6 +79,21 @@ export const content = {
     lanza: { row: 11, price: 45, keeps: ['damage', 'rate'], speed: 1.3, pierce: true },
     arco: { row: 12, price: 45, keeps: ['damage', 'rate', 'count'], speed: 0.45, rise: 16, fall: 32 },
   },
+  // Marks an enemy of a run may carry. chance is the share of enemies with one in each tower after the
+  // first, up to most. From tower twice + 1 on, an enemy may carry a second one.
+  //   furioso    its pause between attacks runs out haste times faster
+  //   blindado   health times health, rounded up
+  //   espinoso   each wound it survives sends a spine back at the llama
+  //   regenera   it heals a point of health after every seconds without being hurt
+  //   dorado     a point more of health, and coins when it falls
+  mods: {
+    furioso: { haste: 1.8, color: '#ff5d5a' },
+    blindado: { health: 1.5, color: '#abbcea' },
+    espinoso: { shot: 'espina', speed: 6, color: '#8be975' },
+    regenera: { every: 4, color: '#ff91b6' },
+    dorado: { health: 1, coins: 2, color: '#ffd143' },
+  },
+  modded: { chance: 0.1, most: 0.6, twice: 3, second: 0.08 },
   // What a stretch may bring besides its floor.
   //   marea   a tide climbs from below; it hurts the llama it catches and throws it upwards
   //   oscuro  only what is near the llama can be seen
@@ -88,19 +105,17 @@ export const content = {
     viento: { row: 15, push: 2.6, calm: 3.5, blow: 2.5, warn: 0.7 },
     elite: { row: 16, health: 2, coins: 1 },
   },
-  // A dare takes the place of some shops: two banners, each a twist for the stretch ahead and the
+  // A dare opens some stretches: two banners, each a twist for the stretch ahead and the
   // prize for finishing it. Taking one is free and passing by is allowed. The first tower brings
   // one in a fixed stretch, later ones by chance. The prize is a rank of a power, lives or coins.
   // row is that of the icon of the coins.
   dares: { first: 2, chance: 0.35, power: 0.6, purse: 25, row: 17 },
-  // A shop opens each stretch from the second one, with two offers to choose one from. Standing
-  // still on an offer for a moment buys it. Some offers are pacts, paid in lives, and some are hearts.
-  // A run starts with a few coins, so that its first shop is a choice and not a window. cap is the
-  // most lives a llama of a run may carry, unless its mode starts with more.
-  shop: { start: 15, cap: 12, from: 1, hold: 0.6, heart: { price: 15, lives: 2, chance: 0.3 }, pact: { lives: 2, chance: 0.3 } },
+  ember: { radius: 2, perMagnet: 0.5, cooldown: 0.3 },
+  // Entry is charged only on the first visit. Stock is a separate purchase.
+  shop: { start: 15, cap: 12, from: 1, entry: 5, knock: 0.4, hold: 0.6, heart: { price: 15, lives: 2, chance: 0.3 }, pact: { lives: 2, chance: 0.3 } },
   // What each tower after the first adds, as fractions: enemy health, lives lost per hit, speed of
   // enemy shots, health of the boss, how hard the grounds are and the prices of the shops. And the
-  // coins the boss leaves. Enemies keep their health in the second tower: it is the steepest step.
+  // coins the boss leaves. One-hit enemies stay fragile through the second tower.
   // twist: how much harsher the twists get. A tower also imposes one twist per tower beaten.
   loops: { health: 0.34, harm: 0.5, speed: 0.1, speedMax: 1.75, boss: 0.5, ground: 0.2, price: 0.25, purse: 40, twist: 0.1 },
   // What the floor of each environment does to the llama. speed: run faster on it. slide: seconds
@@ -199,13 +214,14 @@ export function clipFrame(clip, time) {
 }
 
 export function textures(catalog = content) {
-  const names = new Set(['cubo', 'cofre', 'monedo', 'corazon'])
+  const names = new Set(['hilos', 'cubo', 'cofre', 'monedo', 'corazon'])
   if (catalog.powers) names.add('poderes').add('aura')
   for (const skin of Object.values(catalog.skins)) {
     for (const sheet of [skin, ...Object.values(skin.clips)]) {
       if (sheet.sprite) names.add(sheet.sprite)
       if (sheet.hurt) names.add(sheet.hurt)
     }
+    for (const name of skin.worn || []) names.add(name)
   }
   for (const attack of Object.values(catalog.attacks)) names.add(attack.sprite)
   for (const level of Object.values(catalog.levels)) {

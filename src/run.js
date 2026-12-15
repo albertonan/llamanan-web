@@ -1,4 +1,5 @@
 import { content } from './content.js'
+import { weave } from './threads.js'
 import { newGame } from './game.js'
 import { encounters, generate, random } from './generator.js'
 
@@ -11,29 +12,39 @@ export function newSeed() {
 export const tower = (seed, loop) => (loop ? (Math.imul(seed ^ Math.imul(loop, 0x9e3779b1), 0x85ebca6b) ^ loop) >>> 0 : seed)
 
 const families = ['jardin', 'pasarela', 'glaciar', 'caldera', 'santuario']
-// The first tower is short and teaches in order: plain ground twice, then the fast walkway and the ice.
-const first = ['jardin', 'jardin', 'pasarela', 'glaciar']
-
 // What the generator builds for a tower of a run. Each tower is one stretch longer than the one
 // before, up to ten, starts higher on the scale of enemies and draws its environments in an order
 // of its own. Each environment keeps its usual foes, joined by one more kind per finished tower.
 export function plan(seed, loop = 0) {
-  const tramos = Math.min(10, first.length + loop)
+  const tramos = Math.min(10, 4 + loop)
   const rnd = random(tower(seed, loop) ^ 0x51ed270b)
   const names = []
   while (names.length < tramos) {
-    const round = loop ? families.map((name) => [rnd(), name]).sort((a, b) => a[0] - b[0]).map(([, name]) => name) : first
+    const round = families.map((name) => [rnd(), name]).sort((a, b) => a[0] - b[0]).map(([, name]) => name)
+    // Give the first jump a stable floor. Ice and fire can appear from the second stretch.
+    if (!loop) while (['glaciar', 'caldera'].includes(round[0])) round.push(round.shift())
     // The same environment never comes twice in a row across two rounds.
     if (round[0] === names.at(-1)) round.push(round.shift())
     names.push(...round)
   }
   names.length = tramos
   const everyone = encounters.at(-1)
-  const tables = names.map((name) => {
+  // The bestiary of the upper towers comes in as the run climbs. Each tower deals the ones it has
+  // unlocked among its stretches in turn, more of them to each stretch the higher it is.
+  const unlocked = Object.entries(content.enemies).filter(([, def]) => def.from && def.from <= loop + 1)
+  const deck = unlocked.map(([key]) => [rnd(), key]).sort((a, b) => a[0] - b[0]).map(([, key]) => key)
+  const fresh = Math.min(deck.length, loop + 1)
+  const tables = names.map((name, t) => {
     const own = encounters[families.indexOf(name)]
     const guests = everyone.filter((foe) => !own.some((mine) => mine.key === foe.key))
     const invited = guests.map((foe) => [rnd(), foe]).sort((a, b) => a[0] - b[0]).slice(0, loop)
-    return [...own, ...invited.map(([, foe]) => foe)]
+    const dealt = deck.length ? Array.from({ length: fresh }, (_, j) => deck[(t * fresh + j) % deck.length]) : []
+    // Flyers weigh more: the rules of the map leave them fewer places than walkers.
+    const newcomers = [...new Set(dealt)].map((key) => ({ key, weight: content.enemies[key].onPlatform ? 2 : 3 }))
+    return [...own, ...invited.map(([, foe]) => foe), ...newcomers].map((foe) => {
+      const aim = content.enemies[foe.key].aimed
+      return aim ? { ...foe, up: aim.vertical, down: aim.vertical, side: aim.range } : foe
+    })
   })
   // Each tower beaten imposes one more twist on a stretch of the next, drawn after everything
   // else so that the towers themselves stay as they were.
@@ -45,13 +56,17 @@ export function plan(seed, loop = 0) {
     twists[tramo] = kinds[Math.floor(rnd() * kinds.length)]
     left--
   }
-  return { tramos, level: 2 * loop, families: names, tables, twists }
+  // Higher towers mix more kinds at once and crowd the wider ledges.
+  const variety = Math.min(5, 2 + Math.ceil(loop / 2))
+  const crowd = loop ? 2 : 1
+  return { tramos, level: 2 * loop, families: names, tables, twists, variety, crowd }
 }
 
 export function newRun(mode, seed = newSeed(), catalog = content, loop = 0) {
   const { twists, ...shape } = plan(seed, loop)
   const g = newGame(mode, 'run', 'llama', catalog, { ...generate(tower(seed, loop), shape), seed, loop, twists })
   // A few coins to start with, so that the first shop of a run is already a choice.
+  g.weave = weave(random(seed ^ 0x7ab1ec39))
   if (!loop) g.coins = catalog.shop.start || 0
   return g
 }
@@ -62,6 +77,7 @@ export function nextRun(g, catalog = content) {
   const next = newRun(g.mode, g.seed, catalog, g.loop + 1)
   const { coins, earned, kills, elapsed } = g
   Object.assign(next, { coins, earned, kills, elapsed, powers: { ...g.powers } })
+  if (g.weave) next.weave = structuredClone(g.weave)
   for (const key of ['fangs', 'greed', 'form']) if (g[key]) next[key] = g[key]
   Object.assign(next.player, { hp: g.player.hp, shield: g.powers.escudo || 0 })
   return next

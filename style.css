@@ -723,43 +723,51 @@ canvas {
   height: 40px;
   font-size: 20px;
 }
-#hint {
-  position: absolute;
-  top: calc(var(--bar) + var(--strip) + 12px);
-  left: 50%;
-  transform: translateX(-50%);
-  color: #fff3c9;
-  background: #191034e8;
-  padding: 6px 12px;
-  text-align: center;
-  font-size: clamp(18px, 2.8dvh, 26px);
-  width: max-content;
-  max-width: 96%;
-  white-space: pre-line;
-  pointer-events: none;
-}
-#hint:empty,
 #touch {
   display: none;
-}
-#touch {
   height: var(--bottom);
   align-items: center;
-  gap: 1.5%;
-  padding: 0 2%;
+  gap: 1%;
+  padding: 0 2.5%;
   touch-action: none;
+  background: #17112d;
 }
 #touch button {
-  width: 17.5%;
-  height: 80%;
+  width: 21%;
+  height: 75%;
   font-size: 32px;
   touch-action: none;
+  --step: 5px;
+}
+#touch [data-key='left'], #touch [data-key='right'] {
+  --edge: #8574b3;
+  --base: #342853;
+  --light: #51416f;
+  color: #e4d7ff;
+}
+#touch [data-key='right'] {
+  margin-left: -2%;
+}
+#touch [data-key='fire'] {
+  --edge: #7deaf5;
+  --base: #19527e;
+  --light: #277a98;
+  --low: #12285a;
+  margin-left: auto;
+  transform: translateY(4%);
+}
+#touch [data-key='jump'] {
+  width: 24%;
+  height: 86%;
+  transform: translateY(-4%);
 }
 #touch img {
-  width: 42px;
+  width: 40px;
+  pointer-events: none;
 }
-#touch [data-key='dash'] {
-  margin-left: auto;
+#touch .pressed {
+  filter: brightness(1.45);
+  translate: 0 3px;
 }
 #stage.editing {
   --bar: 54px;
@@ -985,7 +993,7 @@ canvas {
     flex-wrap: wrap;
     gap: 4px 10px;
   }
-  /* The lowest screens keep that box clear of the dash button: the board already shows the place. */
+  /* Leave room for the action buttons on low screens. */
   @media (max-height: 340px) {
     #tramo .place {
       display: none;
@@ -1004,14 +1012,12 @@ canvas {
     max-width: 78px;
     pointer-events: all;
   }
-  /* A third button in the row would cover the board, so the dash sits above the jump. */
-  #touch [data-key='dash'] {
-    position: absolute;
-    right: 2%;
-    bottom: calc(100% + 4px);
+  #touch {
+    background: none;
+    padding-inline: max(1.5%, env(safe-area-inset-left), env(safe-area-inset-right));
   }
-  #touch [data-key='fire'] {
-    margin-left: auto;
+  #touch button, #touch [data-key='jump'] {
+    width: min(11%, (100vw - var(--room) * .8 - 1em) / 5);
   }
   #stage.editing {
     --bottom: 0px;
@@ -1147,9 +1153,185 @@ canvas {
   }
 }
 
-#hint.boss {
-  top: calc(var(--bar) + var(--strip) + clamp(24px, 5dvh, 60px));
-}
 #palette canvas {
   aspect-ratio: 1;
+}
+
+/* A row of stitches sits between the hearts and the purse. */
+.motif {
+  --size: 20px;
+  display: inline-block;
+  flex: none;
+  width: var(--size);
+  height: var(--size);
+  image-rendering: pixelated;
+  background: url(assets/hilos.png) 0 calc(-1 * var(--index) * var(--size)) / 100% auto no-repeat;
+}
+#blanket {
+  display: flex;
+  gap: 2px;
+  flex-wrap: wrap;
+  justify-content: center;
+  margin-left: auto;
+}
+#blanket:empty {
+  display: none;
+}
+#blanket .motif {
+  --size: clamp(16px, 5vw, 26px);
+}
+#run:not(:has(li)) {
+  grid-template-rows: 1fr;
+}
+#powers:empty {
+  display: none;
+}
+@media not all and (max-height: 540px) and (orientation: landscape) {
+  #stage:not(.editing):has(#run:not([hidden]) #powers:empty) {
+    --strip: clamp(26px, 4dvh, 36px);
+  }
+}
+#info .notes li {
+  gap: 8px;
+  align-items: center;
+  padding: 6px 0;
+}
+#info .notes .motif {
+  --size: 40px;
+}
+#info .notes .power {
+  margin: 0 10px;
+}
+#info .notes small {
+  margin-top: 3px;
+  white-space: pre-line;
+  color: #e8ddff;
+}
+#info .notes {
+  max-height: 32dvh;
+  overflow-y: auto;
+  border-bottom: 2px solid #483876;
+  margin: 4px 0;
+  touch-action: pan-y;
+}
+#info .notes strong {
+  color: #ffda69;
+}
+/* Two hanging pieces of woven wool. The images are the entire offer. */
+#loom {
+  --cloth: min(36vw, 29dvh, 168px);
+  width: max-content;
+  max-width: 100vw;
+  overflow: visible;
+}
+#loom::backdrop {
+  background: radial-gradient(ellipse at center, #1d103986, #080620d9);
+  backdrop-filter: blur(2px);
+}
+#loom[open] {
+  display: flex;
+  align-items: start;
+  justify-content: center;
+  gap: calc(var(--cloth) * .25);
+  padding: 0 12px;
+}
+#loom:before {
+  content: '';
+  position: absolute;
+  top: 0;
+  inset-inline: -4px;
+  height: 9px;
+  border: 3px solid #180e28;
+  background: linear-gradient(#ffe49a 33%, #bf6534 33% 66%, #873849 66%);
+  box-shadow: -5px 0 #f6be57, 5px 0 #f6be57;
+}
+.thread {
+  --dark: color-mix(in srgb, var(--silk) 22%, #1c0c36);
+  position: relative;
+  width: var(--cloth);
+  height: calc(var(--cloth) * 1.53);
+  padding-bottom: calc(var(--cloth) * .26);
+  margin: 10px 0 0;
+  background:
+    repeating-linear-gradient(0deg,#1006271a 0 2px,transparent 2px 5px),
+    linear-gradient(90deg, var(--dark) 4%, var(--silk) 4% 6%, var(--dark) 6% 94%, var(--silk) 94% 96%,var(--dark) 96%);
+  border-inline: 4px solid #180e28;
+  clip-path: polygon(0 0,100% 0,100% 84%,90% 84%,90% 88%,80% 88%,80% 92%,70% 92%,70% 96%,60% 96%,60% 100%,40% 100%,40% 96%,30% 96%,30% 92%,20% 92%,20% 88%,10% 88%,10% 84%,0 84%);
+  animation: unfurl .3s steps(6) both;
+  transform-origin: 50% 0;
+}
+.thread:before, .thread:after {
+  content: '';
+  position: absolute;
+  inset: 9% 0 auto;
+  height: 8%;
+  border-block: 3px solid var(--silk);
+  background: conic-gradient(from 45deg, var(--silk) 25%, #241336 0 50%, var(--silk) 0 75%, #241336 0) 50% 50% / 20% 200%;
+}
+.thread:after {
+  top: auto;
+  bottom: 23%;
+}
+.thread .motif {
+  --size: calc(var(--cloth) * .65);
+  filter: drop-shadow(0 5px #1e0f3860) drop-shadow(0 0 14px color-mix(in srgb,var(--silk) 55%,transparent));
+  animation: float 2s steps(8) infinite;
+}
+.thread:last-child .motif {
+  animation-delay: -1s;
+}
+.thread b {
+  position: absolute;
+  top: 79%;
+  font: normal calc(var(--cloth) * .18)/1 Jersey,monospace;
+  color: var(--silk);
+}
+.thread:focus-visible {
+  outline: none;
+  filter: brightness(1.4);
+}
+.thread:focus-visible b {
+  color: white;
+  text-decoration: underline;
+}
+@keyframes unfurl {
+  from { transform: scaleY(.1) }
+}
+@keyframes float {
+  50% { transform: translateY(-5px) }
+}
+@media (prefers-reduced-motion: reduce) {
+  .thread, .thread .motif { animation: none }
+}
+
+/* Keep the inventory and resume button within reach even on small phones. */
+@media not all and (max-height: 540px) and (orientation: landscape) {
+  dialog:not(#loom) .modal {
+    font-size: clamp(20px, 2.85dvh, 24px);
+    padding: 22px 20px;
+  }
+  #info {
+    margin: 12px 0;
+  }
+  #info .row {
+    padding-block: 4px;
+  }
+  #actions:has(button:nth-child(4)) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px;
+  }
+  #actions:has(button:nth-child(4)) button:first-child {
+    grid-column: 1 / -1;
+  }
+  #actions:has(button:nth-child(4)) button {
+    height: clamp(44px, 6dvh, 56px);
+    font-size: clamp(18px, 5.75vw, 23px);
+  }
+  @media (max-width: 380px) {
+    #vitals { gap: 4px }
+    #blanket { gap: 0 }
+    #blanket .motif { --size: 16px }
+    #health { gap: 1px }
+    #health svg { width: 18px }
+  }
 }

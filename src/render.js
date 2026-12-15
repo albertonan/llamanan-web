@@ -1,6 +1,9 @@
+import { threads, has, moth } from './threads.js'
 import { prepareBackdrop, drawBackdrop } from './parallax.js'
 import { content, clipFrame, clipSheet, textures, tileStyle } from './content.js'
-import { most, sight, wind } from './game.js'
+import { doorway, stall } from './stall.js'
+import { wornFrame } from './wear.js'
+import { admits, most, sight, wind } from './game.js'
 
 const images = {}
 const backdrops = {}
@@ -49,7 +52,17 @@ function actor(ctx, skin, state, action, time, x, feet, flash = false) {
   // Wide effect cells keep the margin of the body cell at the walls.
   const half = images[skin.sprite].width / skin.columns / 2
   const center = skin.keepVisible ? Math.round(Math.max(half, Math.min(width - half, x))) : x
-  sprite(ctx, name, center - w / 2, feet - h + (clip.drop || 0), sheet.columns, sheet.rows, clipFrame(clip, time), row)
+  const col = clipFrame(clip, time)
+  const left = Math.round(center - w / 2), top = feet - h + (clip.drop || 0)
+  // The bestiary draws its own states of damage, worst last.
+  if (skin.worn && state.vitality > 1 && state.hp < state.vitality) {
+    const fraction = (state.vitality - state.hp) / (state.vitality - 1)
+    const worn = skin.worn[Math.min(skin.worn.length - 1, Math.max(1, Math.ceil(fraction * (skin.worn.length - 1))))]
+    sprite(ctx, worn, left, top, sheet.columns, sheet.rows, col, row)
+  } else if (state.vitality && state.hp < state.vitality) {
+    const fraction = (state.vitality - state.hp) / (state.vitality - 1)
+    ctx.drawImage(wornFrame(images[name], state.type, col, row, w, h, fraction), left, top)
+  } else sprite(ctx, name, left, top, sheet.columns, sheet.rows, col, row)
 }
 
 function sparkle(ctx, x, y, color) {
@@ -113,8 +126,267 @@ function tag(ctx, x, y, price, lives, can) {
   })
 }
 
+// Colours of the masonry, hanging weavings and weather behind each floor.
+const weather = {
+  jardin: ['#10403438', '#244357', '#5aab97', '#ff96b4'],
+  pasarela: ['#57245138', '#5f2248', '#d06565', '#ffd277'],
+  glaciar: ['#1458a952', '#243c78', '#549fc6', '#cafaff'],
+  caldera: ['#b323164e', '#60172f', '#bd493e', '#ffb759'],
+  santuario: ['#58269940', '#411e70', '#a065d0', '#ffe8a6'],
+}
+function chamber(ctx, g) {
+  const name = g.grounds[g.tramo]
+  const [wash, dark, wool, gold] = weather[name]
+  const t = g.elapsed
+  ctx.fillStyle = wash
+  ctx.fillRect(0, 0, width, height)
+  const rect = (color, x, y, w, h) => {
+    ctx.fillStyle = color
+    ctx.fillRect(Math.round(x), Math.round(y), w, h)
+  }
+  // Motifs repeat with the wall, on opposite sides of the arch.
+  const offset = Math.round(g.camera * 20 / 3)
+  for (const side of [0, 1]) {
+    const x = side ? 233 : 23
+    const y = (offset + 110 + side * 111 + g.seed % 59) % 340 - 100
+    rect('#160e33', x - 15, y, 31, 4)
+    rect(wool, x - 15, y + 1, 31, 1)
+    for (const d of [-1, 1]) rect(gold, x + d * 15 - 1, y, 3, 3)
+    rect(dark, x - 11, y + 3, 23, 49)
+    for (let k = 0; k < 6; k++) rect(dark, x - 11 + 2*k, y + 52 + k*2, 23 - 4*k, 2)
+    for (const d of [-1, 1]) {
+      rect(wool, x + 9 * d, y + 3, 1, 49)
+      for (let i = 0; i < 10; i++) {
+        const half = Math.floor(i * .83)
+        for (const sign of [-1, 1]) rect(wool, x + sign * half, y + 26 + d * (10 - i), 1, 2)
+        rect(wool, x + d * (9 - i), y + 51 + i, 1, 2)
+      }
+    }
+    for (const row of [y + 8, y + 44]) {
+      rect(wool, x - 9, row, 19, 1)
+      for (let i = -6; i <= 6; i += 6) rect(gold, x + i - 1, row - 1, 3, 3)
+    }
+    rect(gold, x - 1, y + 22, 3, 9)
+    rect(gold, x - 3, y + 25, 7, 3)
+    rect(dark, x, y + 26, 1, 1)
+    rect(gold, x, y + 62, 1, 6)
+    rect(wool, x - 1, y + 67, 3, 5)
+    if (name === 'jardin') {
+      for (let k = 0; k < 21; k++) {
+        const u = x + (side ? 13 : -13) + 2 * Math.sin(k / 2)
+        rect('#215053', u, y + 4 * k, 1, 5)
+        rect(k % 2 ? '#438369' : '#2b6860', u - (k%2 ? 4 : 0), y + 4*k, 5, 3)
+        if (!(k % 5)) rect(gold, u - 1, y + 4*k + 2, 2, 2)
+      }
+    }
+  }
+  for (let i = 0; i < 22; i++) {
+    const rising = name === 'caldera' || name === 'santuario'
+    const y = ((i*73 + offset*2 + t * (rising ? -1 : 1) * (10 + i%5 * 5)) % height + height) % height
+    const x = (i*89 + Math.sin(i + t*1.6) * 9 + 256) % 256
+    ctx.globalAlpha = 0.4 + 0.25 * Math.sin(i + t * 3)
+    if (name === 'santuario' && i%4 === 0) sparkle(ctx, Math.round(x), Math.round(y), gold)
+    else if (name === 'pasarela') rect(gold, x, y, 1, 5)
+    else {
+      rect(gold, x, y, 2, 2)
+      if (name === 'jardin') rect('#ffbb96', x + Math.sin(t*5+i)*2, y + 1, 2, 1)
+      if (name === 'caldera') rect('#ff6416', x, y + 2, 1, 3)
+    }
+  }
+  ctx.globalAlpha = 1
+}
+
+function drawStitch(ctx, { a, b, at }, sx, sy, t) {
+  const age = t - at
+  const hot = age >= .8
+  const x = sx(a.x), y = sy(a.y), dx = sx(b.x) - x, dy = sy(b.y) - y
+  const n = Math.max(Math.abs(dx), Math.abs(dy))
+  for (let i = 0; i <= n; i++) {
+    if (!hot && i % 8 >= 4) continue
+    const px = x + Math.round(dx * i / n), py = y + Math.round(dy * i / n)
+    ctx.fillStyle = hot ? '#ff104e' : '#530b32'
+    ctx.fillRect(px-1, py-1, 3, 3)
+    ctx.fillStyle = hot ? '#fff1aa' : '#ff7284'
+    ctx.fillRect(px, py, 1, 1)
+  }
+  for (const k of [0, 1]) {
+    const r = Math.min(1, age / .8) * .5
+    const u = k ? 1 - r : r
+    sparkle(ctx, x + Math.round(dx*u), y + Math.round(dy*u), '#ff6b74')
+    sparkle(ctx, x + k*dx, y + k*dy, '#ff4466')
+  }
+}
+
+function pillar(ctx, mark, sx, sy, active) {
+  const x = sx(mark.x), y = sy(mark.y)
+  ctx.fillStyle = active ? '#ff4485' : '#f039714d'
+  ctx.fillRect(x - 9, y - 74, 19, 148)
+  ctx.fillStyle = active ? '#fff1cb' : '#ff88ae'
+  if (active) ctx.fillRect(x - 4, y - 74, 9, 148)
+  else {
+    for (let k = -72; k < 74; k += 7) {
+      ctx.fillRect(x - 9, y + k, 1, 4)
+      ctx.fillRect(x + 9, y + k, 1, 4)
+    }
+  }
+  sparkle(ctx, x, y, '#fff1cb')
+}
+
+// The thread of a spider, from above the screen if need be down to its back.
+function silk(ctx, x, top, bottom) {
+  ctx.fillStyle = '#c3f5ff'
+  for (let v = Math.max(0, top); v < bottom; v += 2) ctx.fillRect(x, v, 1, 1)
+}
+
+// A dotted line of tells, like the leap of a sprout.
+function dots(ctx, x1, y1, x2, y2, color, step = 6) {
+  const n = Math.max(1, Math.round(Math.hypot(x2 - x1, y2 - y1) / step))
+  ctx.fillStyle = color
+  for (let k = 1; k <= n; k++) ctx.fillRect(Math.round(x1 + ((x2 - x1) * k) / n) - 1, Math.round(y1 + ((y2 - y1) * k) / n) - 1, 2, 2)
+}
+
+function ring(ctx, x, y, r, color, size = 2, n = 48) {
+  ctx.fillStyle = color
+  for (let i = 0; i < n; i++) {
+    const a = (i * 2 * Math.PI) / n
+    ctx.fillRect(Math.round(x + Math.cos(a) * r * tileWidth) - 1, Math.round(y + Math.sin(a) * r * tileHeight) - 1, size, size)
+  }
+}
+
+// Each enemy of the upper towers announces its attack where it will land, and shows what hurts.
+function tells(ctx, e, def, x, y, sx, sy, t) {
+  const blink = Math.floor(t * 10) % 2
+  switch (def.brain) {
+    case 'jar':
+      if (e.target) {
+        const tx = sx(e.target.x), ty = sy(e.target.y)
+        dots(ctx, tx - 6, ty - 2, tx + 6, ty - 2, blink ? '#ff9733' : '#ff5d5a', 3)
+        sparkle(ctx, tx, ty - 6, '#ff9733')
+      }
+      break
+    case 'hawk':
+      if (e.phase === 'tell') {
+        dots(ctx, x, y - 14, sx(e.spot.x), sy(e.spot.y) - 6, '#ffd143')
+        sparkle(ctx, sx(e.spot.x), sy(e.spot.y) - 6, '#ff7063')
+      }
+      break
+    case 'toad':
+      if (e.tongue > 0) {
+        const from = x + e.dir * 12, to = x + e.dir * Math.round(12 + e.tongue * tileWidth - 12)
+        const a = Math.min(from, to), w = Math.abs(to - from)
+        ctx.fillStyle = '#170f2d'
+        ctx.fillRect(a - 1, y - 14, w + 2, 4)
+        ctx.fillStyle = '#ff91b6'
+        ctx.fillRect(a, y - 13, w, 2)
+        ctx.fillStyle = '#cc508e'
+        ctx.fillRect(to - 2, y - 15, 4, 6)
+      }
+      break
+    case 'ram':
+      if (e.action === 'charge' && !e.rush && e.to !== undefined) dots(ctx, x, y - 2, sx(e.to), y - 2, '#c3f5ff', 5)
+      break
+    case 'candle':
+      if (e.action === 'raise' && !e.fired) {
+        const [a, b] = [x - 40, x + 40]
+        dots(ctx, Math.max(0, a), y - 2, Math.min(width, b), y - 2, blink ? '#dc9cff' : '#9453c9', 5)
+      }
+      break
+    case 'bell': {
+      const cy = sy(e.y + 0.9)
+      if (e.action === 'peal' && !e.ring) ring(ctx, x, cy, def.ring, blink ? '#ffd143' : '#78343a', 1, 36)
+      if (e.ring > 0) {
+        ring(ctx, x, cy, e.ring, '#fff693', 3, 64)
+        ring(ctx, x, cy, Math.max(0, e.ring - 0.25), '#ff9733', 2, 64)
+      }
+      break
+    }
+    case 'cloud':
+      if (e.bolt) {
+        const bx = sx(e.bolt.x), top = sy(e.bolt.top), bottom = sy(e.bolt.bottom)
+        if (!e.bolt.live) dots(ctx, bx, top, bx, bottom, blink ? '#fff693' : '#70dcff', 5)
+        else
+          for (let v = top; v < bottom; v += 4) {
+            const jag = ((v * 7) % 5) - 2
+            ctx.fillStyle = '#ffd143'
+            ctx.fillRect(bx + jag - 3, v, 6, 4)
+            ctx.fillStyle = '#fffbea'
+            ctx.fillRect(bx + jag - 1, v, 2, 4)
+          }
+      }
+      break
+    case 'mushroom':
+      if (e.spores) for (let i = 0; i < 14; i++) {
+        const a = i * 2.4 + t * 2, r = def.cloud * (0.4 + ((i * 37) % 10) / 16)
+        ctx.fillStyle = i % 2 ? '#d7ff83' : '#8be975'
+        ctx.fillRect(Math.round(x + Math.cos(a) * r * tileWidth), Math.round(sy(e.y + 1) + Math.sin(a) * r * tileHeight), 3, 3)
+      }
+      break
+    case 'cricket':
+      if (e.leap && t - e.since < 0.34) {
+        dots(ctx, x, y - 8, sx(e.leap.x), sy(e.leap.y) - 8, '#d7ff83')
+        sparkle(ctx, sx(e.leap.x), sy(e.leap.y) - 4, '#8be975')
+      }
+      break
+  }
+}
+
+// Small marks over an enemy that carries modifiers.
+function badges(ctx, mods, x, y, catalog) {
+  mods.forEach((name, i) => {
+    const u = x - 4 * mods.length + 8 * i + 1
+    ctx.fillStyle = '#170f2d'
+    ctx.fillRect(u - 1, y - 1, 7, 7)
+    ctx.fillStyle = catalog.mods?.[name]?.color || '#fffbea'
+    ctx.fillRect(u, y, 5, 5)
+    ctx.fillStyle = '#fffbea'
+    ctx.fillRect(u + 1, y + 1, 1, 1)
+  })
+}
+
+function warning(ctx, actor, x, y, sx, sy, duration) {
+  if (!actor.lock) return
+  const dx = sx(actor.lock.x) - x, dy = sy(actor.lock.y) - y
+  const length = Math.hypot(dx, dy)
+  const progress = 1 - actor.aim / duration
+  for (let i = 5; i < length; i += 7) {
+    const u = Math.round(x + dx*i/length), v = Math.round(y + dy*i/length)
+    ctx.fillStyle = '#380f39'
+    ctx.fillRect(u-1, v-1, 4, 4)
+    ctx.fillStyle = i < length * progress ? '#fff1aa' : '#ff526d'
+    ctx.fillRect(u, v, 2, 2)
+  }
+  const r = 2 + Math.floor(progress * 3)
+  ctx.fillStyle = '#ff405e'
+  ctx.fillRect(x-r, y-r, 2*r+1, 2*r+1)
+  sparkle(ctx, x, y, '#fff1aa')
+}
+
+function blanket(ctx, g, sx, sy) {
+  const p = g.player, t = g.elapsed
+  const colors = g.weave.sewn.map((key) => threads[key])
+  const x = Math.max(13, Math.min(243, sx(p.x))), y = sy(p.y) - 16
+  const speed = p.vx || !p.grounded ? 1 : 0.4
+  const length = Math.floor((8 + colors.length*3)*speed)
+  for (let i = length; i >= 0; i--) {
+    const h = Math.round(Math.sin(i * 0.5 - t*10)*1.6 + i*(p.vy*0.018 + 0.18))
+    ctx.fillStyle = '#281338'
+    ctx.fillRect(x - (5+i)*p.dir, y+h-1, 2, 5)
+    ctx.fillStyle = colors[Math.floor(i/4)%colors.length]
+    ctx.fillRect(x - (5+i)*p.dir, y+h, 2, 3)
+  }
+  if (has(g, 'moth')) {
+    const pet = moth(p, t)
+    ctx.save()
+    ctx.translate(sx(pet.x), sy(pet.y))
+    ctx.scale(0.7, Math.floor(t * 9)%2 ? 0.5 : 0.75)
+    sprite(ctx, 'hilos', -10, -10, 1, 8)
+    ctx.restore()
+  }
+}
+
 function backdrop(ctx, g) {
   drawBackdrop(ctx, backdrops[g.background], g)
+  if (g.grounds && !g.boss) chamber(ctx, g)
   const x = Math.round((16 * g.player.x) / g.width)
   // Two depths of drifting dust, snapped to the same grid as the characters.
   for (let i = 0; i < 30; i++) {
@@ -169,6 +441,17 @@ export function drawGame(ctx, g, catalog = content) {
   for (let i = Math.ceil(camera); i <= camera + 17; i++) {
     if (g.floors[i]) ledge(ctx, g.floors[i], sy(i), i, offset, tileStyle(tiles, i - 1), t)
   }
+  for (const room of g.rooms || []) {
+    if (room.kind === 'secret' && !room.opened) continue
+    const x = sx(room.side < 0 ? 0 : g.width), y = sy(room.y)
+    if (y < 0 || y > height + 60) continue
+    doorway(ctx, room, x, y, t, room.opened ? 0.1 : catalog.shop.knock)
+    if (room.price && !room.opened) tag(ctx, x - room.side * 10, y - 51, room.price, room.kind === 'lives', admits(g, room))
+  }
+  if (g.inside !== undefined) {
+    const room = g.rooms[g.inside]
+    stall(ctx, room, sx(room.side < 0 ? -9 : g.width + 9), sy(room.y), t, sx(p.x))
+  }
   if (g.chest) {
     const x = sx(g.chest.x),
       y = sy(g.chest.y - (g.custom ? 0 : catalog.levels[g.levelId].chestOffset || 0))
@@ -176,14 +459,14 @@ export function drawGame(ctx, g, catalog = content) {
     sprite(ctx, 'cofre', x - 15, y - 24, 2, 1, +open)
     if (open) sparkle(ctx, x + 6, y - 27 + Math.round(Math.sin(t * 5) * 2), '#70dcff')
   }
-  // Offers of a shop bob in place. The two of a shop are one choice: a dotted line joins them, and
-  // the one not being bought fades while the llama stands on the other.
+  // Shop items float over the counter so the llama never covers them while buying.
+  const offerY = pick => sy(pick.y) - (pick.pay === 'reto' ? 0 : 39)
   for (const pick of g.picks || []) {
     const x = sx(pick.x),
-      y = sy(pick.y) + Math.round(Math.sin(t * 3 + pick.x) * 2)
+      y = offerY(pick) + Math.round(Math.sin(t * 3 + pick.x) * 2)
     if (y < -12 || y > 334) continue
     const rival = g.picks.find((o) => o.tramo === pick.tramo && o !== pick)
-    if (rival && pick.x < rival.x) {
+    if (pick.pay === 'reto' && rival && pick.x < rival.x) {
       const from = x + 13,
         to = sx(rival.x) - 13,
         mid = Math.round((from + to) / 2),
@@ -225,7 +508,7 @@ export function drawGame(ctx, g, catalog = content) {
     ctx.fillStyle = '#7987bc'
     for (let i = 0; i < 8; i++) {
       const a = (i * Math.PI) / 4
-      ctx.fillRect(sx(g.picked.other.x) + Math.round(Math.cos(a) * r), sy(g.picked.other.y) - 2 + Math.round(Math.sin(a) * r), 2, 2)
+      ctx.fillRect(sx(g.picked.other.x) + Math.round(Math.cos(a) * r), offerY(g.picked) - 2 + Math.round(Math.sin(a) * r), 2, 2)
     }
   }
   const burst = g.picked && t - g.picked.at
@@ -233,7 +516,7 @@ export function drawGame(ctx, g, catalog = content) {
     const r = 4 + Math.round(burst * 60)
     for (let i = 0; i < 6; i++) {
       const a = (i * Math.PI) / 3 + burst * 4
-      sparkle(ctx, sx(g.picked.x) + Math.round(Math.cos(a) * r), sy(g.picked.y) - 4 + Math.round(Math.sin(a) * r), i % 2 ? '#ffd143' : '#c3f5ff')
+      sparkle(ctx, sx(g.picked.x) + Math.round(Math.cos(a) * r), offerY(g.picked) - 4 + Math.round(Math.sin(a) * r), i % 2 ? '#ffd143' : '#c3f5ff')
     }
   }
   let missed
@@ -257,16 +540,53 @@ export function drawGame(ctx, g, catalog = content) {
     ctx.fillStyle = '#ffd143'
     for (let i = 0; i < 3; i++) ctx.fillRect(x - 4 + i, y + 17 + i, 8 - 2 * i, 1)
   }
+  // Clip tower actors, projectiles and tells to the old wall while the shop scrolls into view.
+  function towerClip() {
+    ctx.save()
+    ctx.beginPath()
+    ctx.rect(sx(0), 0, g.width * tileWidth, height)
+    ctx.clip()
+  }
+  if (g.inside !== undefined) towerClip()
+  if (g.stitch) drawStitch(ctx, g.stitch, sx, sy, g.entered ?? t)
   for (const e of g.enemies) {
     const x = sx(e.x),
       y = sy(e.y)
     if (y < 0 || y > height + 40 || x < -10 || x > width + 10) continue
     const def = catalog.enemies[e.type]
     const skin = catalog.skins[def.skin]
-    if (e.hit > 0 && !(Math.floor(t * 24) % 2)) continue
-    const [action, time] = pose(e, e.aim ? 'attack' : 'run', e.aim ? def.windup - e.aim : t, t, skin)
+    const clock = g.entered ?? t
+    const [action, time] = pose(e, e.aim ? 'attack' : 'run', e.aim ? def.windup - e.aim : clock, clock, skin)
+    if (def.brain === 'spider' && e.home !== undefined) silk(ctx, x, sy(e.home + 2.4), y - Math.round(def.height * tileHeight) + 4)
+    if (e.faded) ctx.globalAlpha = 0.35
     actor(ctx, skin, e, action, time, x, y)
-    if (e.aim > 0 && e.aim < 0.2) sparkle(ctx, x + e.facing * 8, y - 22, '#ff9733')
+    ctx.globalAlpha = 1
+    tells(ctx, e, def, x, y, sx, sy, t)
+    if (e.mods) badges(ctx, e.mods, x, y - Math.round(def.height * tileHeight) - (e.elite ? 16 : 6), catalog)
+    if (e.hit > 0) {
+      const age = 0.18 - e.hit
+      for (let i = 0; i < 5; i++) {
+        ctx.fillStyle = i % 2 ? '#ffb248' : '#fff3cf'
+        const dx = (i % 2 ? -1 : 1) * (5 + age * (42 + i*11))
+        ctx.fillRect(x + Math.round(dx), y - 19 + Math.round(age * (i*18 - 75 + age*240)), 3, 3)
+      }
+    }
+    if (e.column) pillar(ctx, e.column, sx, sy, true)
+    if (e.cut && time < 1 / 3) {
+      const tx = sx(e.cut.x), ty = sy(e.cut.y)
+      ctx.fillStyle = '#ff6569'
+      for (let k = 1; k < 8; k++) ctx.fillRect(Math.round(x+(tx-x)*k/8), Math.round(y+(ty-y)*k/8)-10, 2, 2)
+      sparkle(ctx, tx, ty-10, '#ff7063')
+    }
+    if (e.type === 'S' && action === 'hide' && time < 5/9 && e.to !== undefined) {
+      ctx.fillStyle = '#ff926e'
+      for (let u = Math.min(x,sx(e.to)); u <= Math.max(x,sx(e.to)); u += 5) ctx.fillRect(u, y-3, 3, 2)
+    }
+    if (e.lock?.pillar) pillar(ctx, e.lock, sx, sy, false)
+    else if (e.lock) {
+      const attack = catalog.attacks[def.attack]
+      warning(ctx, e, sx(e.x + e.facing * attack.offset), sy(e.y + attack.pattern[0][0]), sx, sy, def.aimed.windup)
+    } else if (e.aim > 0 && e.aim < 0.2) sparkle(ctx, x + e.facing * 8, y - 22, '#ff9733')
     if (e.elite) {
       // A small crown over the tougher enemies of a stretch.
       const top = y - Math.round(def.height * tileHeight) - 8 + Math.round(Math.sin(t * 4 + e.x))
@@ -286,8 +606,11 @@ export function drawGame(ctx, g, catalog = content) {
     if (b.hit <= 0 || Math.floor(t * 24) % 2) actor(ctx, catalog.skins[def.skin], b, 'run', t, x, y)
     // Gold glint on the exposed side when the llama is behind the boss.
     if ((p.x - b.x) * b.dir < 0 && Math.floor(t * 4) % 2) sparkle(ctx, x - b.dir * 16, y - 21, '#ffd143')
+    if (b.lock) warning(ctx, b, x, sy(b.y + 1.65), sx, sy, 0.55)
     bossHealth(ctx, b, b.max ?? def.health)
   }
+  if (g.inside !== undefined) ctx.restore()
+  if (g.weave?.sewn.length) blanket(ctx, g, sx, sy)
   const llama = catalog.skins[catalog.heroes[g.hero].skin]
   const [action, time] = pose(p, p.grounded ? (p.vx ? 'run' : 'idle') : p.vy > 0 ? 'jump' : 'fall', t, t, llama)
   actor(
@@ -300,6 +623,17 @@ export function drawGame(ctx, g, catalog = content) {
     sy(p.y),
     p.immune > 0 && Math.floor(t * 14) % 2,
   )
+  if (g.weave?.sewn.length) {
+    const x = Math.max(13, Math.min(243, sx(p.x))) - p.dir * 5, y = sy(p.y) - 12
+    ctx.fillStyle = '#481e45'
+    ctx.fillRect(x-5, y-2, 11, 8)
+    for (let i = 0; i < 4; i++) {
+      ctx.fillStyle = threads[g.weave.sewn[i % g.weave.sewn.length]]
+      ctx.fillRect(x-4 + i*2, y-1, 2, 5)
+    }
+    ctx.fillStyle = '#ffe08a'
+    ctx.fillRect(x-4, y+1, 9, 1)
+  }
   // Embers rise from under a llama that lingers on hot ground, thicker as the burn gets near.
   if (p.still > 0.6) {
     const n = Math.min(6, 1 + Math.floor(p.still * 2))
@@ -324,8 +658,28 @@ export function drawGame(ctx, g, catalog = content) {
       sparkle(ctx, sx(p.x) + Math.round(Math.cos(a) * r), sy(p.y) - 18 + Math.round(Math.sin(a) * r), i % 2 ? '#ffd143' : '#fff693')
     }
   }
+  for (const e of g.fallen || []) {
+    const age = t - e.at
+    if (age >= .38) continue
+    const colors = { E: '#ffac74', M: '#dd89ff', H: '#89c2ff', B: '#7ef892', S: '#f5ae81', P: '#8be975', T: '#70dcff', A: '#ff9733', Q: '#ffd143', G: '#40bd72', R: '#c3f5ff', V: '#dc9cff', K: '#ffd143', N: '#e4edff', U: '#abbcea', Z: '#7987bc', F: '#ff5d5a', X: '#b976f1', J: '#d7ff83' }
+    for (let i = 0; i < 9; i++) {
+      const r = 3 + age * (36 + (i%3)*22)
+      ctx.fillStyle = age < .07 ? '#fff5cb' : colors[e.type] || '#ffabc2'
+      const size = age > .24 ? 1 : 3
+      ctx.fillRect(sx(e.x) + Math.round(Math.cos(i*2.4)*r), sy(e.y) + Math.round(Math.sin(i*2.4)*r + age*age*90), size, size)
+    }
+  }
+  for (const ring of g.pulses || []) {
+    const age = t - ring.at
+    if (age >= .35) continue
+    const r = ring.r * Math.sqrt(age / .35)
+    ctx.globalAlpha = 1 - age/.35
+    ctx.fillStyle = threads[ring.thread]
+    for (let i = 0; i < 84; i++) ctx.fillRect(sx(ring.x + Math.cos(i*.075)*r), sy(ring.y + Math.sin(i*.075)*r), 3, 2)
+    ctx.globalAlpha = 1
+  }
   // The tide of a stretch covers what it has reached. Its surface rolls and its crest is pale.
-  if (g.tide) {
+  if (g.tide && g.inside === undefined) {
     const top = sy(g.tide.y)
     if (top < height + 4) {
       for (let x = 0; x < width; x += 2) {
@@ -399,7 +753,7 @@ export function drawGame(ctx, g, catalog = content) {
   // Price tags go over the llama, so that they read while it stands on the offer to buy it.
   for (const pick of g.picks || []) {
     const x = sx(pick.x),
-      y = sy(pick.y)
+      y = offerY(pick)
     if (y < -12 || y > 350) continue
     const lives = pick.pay === 'lives'
     if (pick.pay === 'reto') {
@@ -416,6 +770,8 @@ export function drawGame(ctx, g, catalog = content) {
       icon(ctx, pick.power, x, top + 14, t, catalog)
     } else {
       const full = pick.power === 'corazon' && !lives && p.hp >= most(g, catalog)
+      ctx.fillStyle = '#fda44f'
+      ctx.fillRect(x - 9, y + 11, 18, 2)
       tag(ctx, x, y - 24, pick.price, lives, !full && (lives ? p.hp > pick.price : g.coins >= pick.price))
     }
     if (pick.hold > 0) {
@@ -426,6 +782,7 @@ export function drawGame(ctx, g, catalog = content) {
       ctx.fillRect(x - 10, y + 11, Math.round(20 * done), 2)
     }
   }
+  if (g.inside !== undefined) towerClip()
   for (const shot of g.shots) {
     const attack = catalog.attacks[shot.type || (shot.enemy ? 'blade' : 'drop')]
     const img = images[attack.sprite]
@@ -435,18 +792,44 @@ export function drawGame(ctx, g, catalog = content) {
     ctx.save()
     ctx.translate(sx(shot.x), sy(shot.y))
     if (shot.vx < 0) ctx.scale(-1, 1)
+    if (shot.vy) ctx.rotate(-Math.atan2(shot.vy * tileHeight, Math.abs(shot.vx) * tileWidth))
+    if (shot.burning) {
+      // An ember that landed burns on the ledge.
+      ctx.restore()
+      const bx = sx(shot.x), by = sy(shot.y)
+      for (let i = 0; i < 5; i++) {
+        const h = 3 + ((Math.floor(t * 12) + i * 3) % 5)
+        ctx.fillStyle = i % 2 ? '#ff9733' : '#ff5d5a'
+        ctx.fillRect(bx - 7 + i * 3, by - h, 3, h)
+        ctx.fillStyle = '#fff693'
+        ctx.fillRect(bx - 6 + i * 3, by - 1, 1, 1)
+      }
+      continue
+    }
+    if ((shot.enemy && attack.trail !== false) || shot.thread) {
+      ctx.fillStyle = shot.enemy ? '#ff526d' : threads[shot.thread]
+      for (let i = 0; i < 3; i++) ctx.fillRect(-7 - i*4, i-2, 3, 4-i)
+    }
     if (!shot.enemy) {
       // The drop of the llama shows its size and its form: a lob leans along its curve, a lance
       // is long and thin, and a burst carries a spark.
       const form = catalog.forms?.[shot.form]
-      if (form?.fall) ctx.rotate(-Math.atan2((shot.vy || 0) * tileHeight, Math.abs(shot.vx) * tileWidth))
       if (form?.pierce) ctx.scale(1.8, 0.7)
       if (form?.radius && Math.floor(t * 16) % 2) sparkle(ctx, -9, 0, '#ff9733')
       if (shot.size > 1) ctx.scale(shot.size, shot.size)
     }
-    ctx.drawImage(img, w * (Math.floor(t * (attack.fps || 12)) % n), 0, w, img.height, -Math.floor(w / 2), -Math.floor(img.height / 2), w, img.height)
+    if (shot.thread) {
+      ctx.fillStyle = '#281338'
+      ctx.fillRect(-4, -4, 8, 8)
+      sparkle(ctx, 0, 0, threads[shot.thread])
+      ctx.fillStyle = threads[shot.thread]
+      ctx.fillRect(-2, -2, 4, 4)
+      ctx.fillStyle = '#fffbdd'
+      ctx.fillRect(-1, -1, 2, 2)
+    } else ctx.drawImage(img, w * (Math.floor(t * (attack.fps || 12)) % n), 0, w, img.height, -Math.floor(w / 2), -Math.floor(img.height / 2), w, img.height)
     ctx.restore()
   }
+  if (g.inside !== undefined) ctx.restore()
 }
 
 // The editor retains its larger drawing grid for accurate placement.
