@@ -1,5 +1,6 @@
 import { tower, arena } from './level.js'
 import * as extra from './enemies.js'
+import * as guardians from './bosses.js'
 
 const finale = { rows: arena, spawn: [2, 1], background: 'cima', boss: 'boss', position: [12, 1] }
 // Five platform families, two stretches of 114 rows each.
@@ -130,6 +131,7 @@ export const content = {
   },
   bosses: {
     boss: { skin: 'boss', health: 10, speed: 2.5, rageAt: 4, jump: 20, interval: 2, attack: 'volley' },
+    ...guardians.bosses,
   },
   // A pattern is a cycle of volleys. Each entry is one launch height.
   attacks: {
@@ -144,6 +146,7 @@ export const content = {
       sound: 'ataqueboss',
     },
     ...extra.attacks,
+    ...guardians.attacks,
   },
   skins: {
     llama: {
@@ -192,6 +195,7 @@ export const content = {
     },
     boss: { sprite: 'bossniveluno', columns: 4, rows: 2, clips: { run: { frames: [0, 1, 2, 3], fps: 8 } } },
     ...extra.skins,
+    ...guardians.skins,
   },
 }
 

@@ -76,6 +76,7 @@ const words = {
     best: 'Mejor torre alcanzada',
     earned: 'Monedas ganadas',
     guardian: 'Guardián',
+    guardians: { tejedora: 'Tejedora', golem: 'Gólem', reyazor: 'Rey Azor', campanon: 'Campanón', espectro: 'Espectro' },
     stage: 'Tramo',
     places: {
       jardin: 'Jardín',
@@ -217,6 +218,7 @@ const words = {
     best: 'Best tower reached',
     earned: 'Coins earned',
     guardian: 'Guardian',
+    guardians: { tejedora: 'Weaver Queen', golem: 'Golem', reyazor: 'Hawk King', campanon: 'Great Bell', espectro: 'Spectre' },
     stage: 'Stage',
     places: {
       jardin: 'Garden',

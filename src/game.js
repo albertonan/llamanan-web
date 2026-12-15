@@ -3,12 +3,13 @@ import { content } from './content.js'
 import { has, nearest, steer, sparks, rebound, moth } from './threads.js'
 import { brains, landing } from './enemies.js'
 import { random } from './generator.js'
+import { brains as guardians } from './bosses.js'
 
 export const modes = { practice: 20, easy: 7, normal: 3, hard: 1 }
 export const dt = 1 / 120
 export const clamp = (x, min, max) => Math.max(min, Math.min(max, x))
 // Behavior of a definition: its own function, or the one of its brain in enemies.js.
-const hook = (def, name) => def[name] ?? brains[def.brain]?.[name]
+const hook = (def, name) => def[name] ?? brains[def.brain]?.[name] ?? guardians[def.brain]?.[name]
 // Times a power has been bought in this run.
 const rank = (g, name) => g.powers?.[name] || 0
 // Towers finished before this one. Each makes the next harder.
@@ -308,11 +309,14 @@ function enterArena(g, emit, catalog) {
   delete g.pulses
   delete g.fallen
   const finale = catalog.levels[g.levelId].finale
-  const def = catalog.bosses[finale.boss]
+  // Each tower of a run after the first has a guardian of its own.
+  const type = catalog.bosses[g.guardian] ? g.guardian : finale.boss
+  const def = catalog.bosses[type]
   const [x, y] = finale.position
-  const tough = 1 + cycle(g) * (catalog.loops?.boss || 0)
+  // A new guardian already counts the tower it first appears in.
+  const tough = 1 + Math.max(0, cycle(g) - (def.brain ? 1 : 0)) * (catalog.loops?.boss || 0)
   const boss = {
-    type: finale.boss,
+    type,
     x,
     y,
     dir: -1,
@@ -321,10 +325,11 @@ function enterArena(g, emit, catalog) {
     rage: Math.round(def.rageAt * tough),
     vy: 0,
     jump: def.interval,
-    delay: catalog.attacks[def.attack].cooldown,
+    delay: def.brain ? def.interval : catalog.attacks[def.attack].cooldown,
     pattern: 0,
     hit: 0,
   }
+  hook(def, 'start')?.(boss, def)
   // The choices of a run come along, with the shield ready again. The offers left behind do not.
   Object.assign(g, scene(finale, catalog), {
     goal: g.goal,
@@ -1081,7 +1086,19 @@ function guards(g, emit, catalog) {
   }
 }
 
+// A guardian with a brain moves and attacks by itself. Its body hurts unless it has faded.
+function guardianTurn(g, emit, catalog) {
+  const b = g.boss,
+    p = g.player,
+    def = catalog.bosses[b.type]
+  b.hit -= dt
+  hook(def, 'turn')(b, g, dt, { emit, catalog, hurt: () => hurt(g, emit, catalog) })
+  if (g.status !== 'playing' || b.faded || hook(def, 'harmless')?.(b)) return
+  if (Math.abs(b.x - p.x) < def.hitWidth + 0.15 && p.y < b.y + def.height && p.y + 1.25 > b.y + (def.hitBottom || 0)) hurt(g, emit, catalog)
+}
+
 function bossTurn(g, emit, catalog) {
+  if (hook(catalog.bosses[g.boss.type], 'turn')) return guardianTurn(g, emit, catalog)
   const b = g.boss,
     p = g.player,
     def = catalog.bosses[b.type]
@@ -1132,14 +1149,20 @@ function impact(g, shot, emit, catalog) {
   // A bigger drop reaches farther on every side.
   const grow = ((shot.size || 1) - 1) / 2
   if (b) {
-    if (Math.abs(b.x - x) < 0.89 + grow && y >= b.y - grow && y <= b.y + 2.65 + grow) {
+    const def = catalog.bosses[b.type]
+    // The first guardian has a fixed box. The others say theirs, and what keeps a drop out.
+    const [wide, low, high] = def.brain ? [def.hitWidth, def.hitBottom || 0, def.height] : [0.89, 0, 2.65]
+    if (b.faded) return false
+    if (Math.abs(b.x - x) < wide + grow && y >= b.y + low - grow && y <= b.y + high + grow) {
       // The rest of a fan is spent on the wound that its first drop opened.
       if (shot.volley && shot.volley === b.volley) return true
-      if (b.dir * vx > 0) {
+      const guard = hook(def, 'blocks')
+      // Without a rule of its own, a new guardian is open on every side; the first one only in the back.
+      if (guard ? !guard(b, shot, g) : def.brain || b.dir * vx > 0) {
         b.volley = shot.volley
         b.hp = Math.max(0, b.hp - (shot.damage || 1))
         b.hit = 0.18
-        b.dir *= -1
+        if (!guard && !def.brain) b.dir *= -1
         emit('danoboss')
         if (!b.hp) {
           g.status = 'won'

@@ -320,7 +320,7 @@ function strip() {
   }
   const peril = twist(game)
   $('tramo').innerHTML = '<span>' + (game.loop + 1) + ' – ' + (game.tramo + 1) + '</span>' +
-    '<span class="place">' + (game.boss ? t.guardian : place(game)) + '</span>' + (peril ? badge(peril, t[peril]) : '')
+    '<span class="place">' + (game.boss ? t.guardians?.[game.boss.type] || t.guardian : place(game)) + '</span>' + (peril ? badge(peril, t[peril]) : '')
   const slots = []
   if (content.forms?.[game.form]) {
     slots.push('<li class="form">' + badge(game.form, t[game.form]) + '</li>')

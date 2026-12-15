@@ -1,13 +1,13 @@
 import { textures } from './src/content.js'
 
 const prefix = 'llamanan-' + self.registration.scope + '-'
-const version = prefix + '14'
+const version = prefix + '15'
 const files = [
   './',
   './index.html',
   './style.css',
   './manifest.webmanifest',
-  ...['app', 'content', 'game', 'level', 'editor', 'audio', 'text', 'render', 'parallax', 'enemies', 'generator', 'run', 'threads', 'wear', 'stall'].map(
+  ...['app', 'content', 'game', 'level', 'editor', 'audio', 'text', 'render', 'parallax', 'enemies', 'generator', 'run', 'threads', 'wear', 'stall', 'bosses'].map(
     (n) => './src/' + n + '.js',
   ),
   ...[

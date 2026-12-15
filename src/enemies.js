@@ -1051,7 +1051,7 @@ export const brains = {
   ember: {
     move(shot, g, dt) {
       if (shot.burning) return
-      const def = attacks[shot.type] ?? attacks.ascua
+      const def = shot.burn ? { gravity: attacks.ascua.gravity, burn: shot.burn } : attacks[shot.type] ?? attacks.ascua
       const old = shot.y
       shot.vy -= def.gravity * dt
       shot.x += shot.vx * dt

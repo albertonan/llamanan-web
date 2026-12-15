@@ -330,6 +330,56 @@ function tells(ctx, e, def, x, y, sx, sy, t) {
   }
 }
 
+// When the guardians with a weak moment are open to drops.
+const guardianOpen = {
+  queen: (b) => b.phase === 'floor',
+  golem: (b, g) => g.elapsed < (b.glow ?? 0),
+  greatbell: (b) => b.phase !== 'peal',
+  hawkking: (b) => b.phase === 'stoop' || b.y < 5.5,
+}
+
+// What each new guardian is about to do, drawn where it will land.
+function guardianTells(ctx, g, b, def, x, y, sx, sy, t) {
+  const blink = Math.floor(t * 10) % 2
+  if (def.brain === 'queen') {
+    silk(ctx, x, 0, y - Math.round(def.height * tileHeight) + 2)
+    if (b.spot && (b.phase === 'aim' || b.phase === 'fall')) {
+      const fx = sx(b.spot.x), fy = sy(b.spot.y)
+      dots(ctx, fx - 14, fy - 2, fx + 14, fy - 2, blink ? '#ff5d5a' : '#dc9cff', 4)
+      sparkle(ctx, fx, fy - 8, '#ff5d5a')
+    }
+  } else if (def.brain === 'golem') {
+    if (b.phase === 'stamp' && !b.fired) dots(ctx, 0, y - 2, width, y - 2, blink ? '#ff9733' : '#ff5d5a', 6)
+    if (g.elapsed < (b.glow ?? 0)) ring(ctx, x, y - 24, 1.1, '#fff693', 2, 24)
+  } else if (def.brain === 'hawkking') {
+    if (b.phase === 'aim' && b.spot) {
+      dots(ctx, x, y - 20, sx(b.spot.x), sy(b.spot.y) - 6, '#ffd143')
+      sparkle(ctx, sx(b.spot.x), sy(b.spot.y) - 6, '#ff7063')
+    }
+  } else if (def.brain === 'greatbell') {
+    if (b.gap !== undefined) {
+      const cx = x, cy = sy(b.y + 1.2)
+      const r = b.ring || def.ring
+      ctx.fillStyle = b.ring ? '#fff693' : blink ? '#ffd143' : '#78343a'
+      const n = 140
+      for (let i = 0; i < n; i++) {
+        const a = (i * 2 * Math.PI) / n
+        let off = Math.abs(a - ((b.gap + 2 * Math.PI) % (2 * Math.PI)))
+        if (off > Math.PI) off = 2 * Math.PI - off
+        if (off <= def.gap) continue
+        const ex = cx + Math.cos(a) * r * tileWidth, ey = cy - Math.sin(a) * r * tileHeight
+        if (b.ring || i % 3 === 0) ctx.fillRect(Math.round(ex) - 1, Math.round(ey) - 1, b.ring ? 3 : 2, b.ring ? 3 : 2)
+      }
+      // The safe spot on the floor.
+      sparkle(ctx, sx(b.gapAt), sy(1) - 6, '#70dcff')
+    }
+  } else if (def.brain === 'spectre') {
+    if (b.spot) {
+      ring(ctx, sx(b.spot.x), sy(b.spot.y + 1), 0.9, blink ? '#c3f5ff' : '#7987bc', 2, 20)
+    }
+  }
+}
+
 // Small marks over an enemy that carries modifiers.
 function badges(ctx, mods, x, y, catalog) {
   mods.forEach((name, i) => {
@@ -603,9 +653,18 @@ export function drawGame(ctx, g, catalog = content) {
     const def = catalog.bosses[b.type]
     const x = sx(b.x),
       y = sy(b.y)
-    if (b.hit <= 0 || Math.floor(t * 24) % 2) actor(ctx, catalog.skins[def.skin], b, 'run', t, x, y)
+    const look = catalog.skins[def.skin]
+    if (def.brain) guardianTells(ctx, g, b, def, x, y, sx, sy, t, catalog)
+    if (b.faded) ctx.globalAlpha = 0.25
+    const [action, time] = pose(b, 'run', t, t, look)
+    if (b.hit <= 0 || Math.floor(t * 24) % 2) actor(ctx, look, b, action, time, x, y)
+    ctx.globalAlpha = 1
+    // A guardian that can be wounded right now shines.
+    const open = def.brain && !b.faded && (!guardianOpen[def.brain] || guardianOpen[def.brain](b, g))
+    if (open && guardianOpen[def.brain] && Math.floor(t * 6) % 2)
+      sparkle(ctx, x, y - Math.round(def.height * tileHeight) - 4, '#fff693')
     // Gold glint on the exposed side when the llama is behind the boss.
-    if ((p.x - b.x) * b.dir < 0 && Math.floor(t * 4) % 2) sparkle(ctx, x - b.dir * 16, y - 21, '#ffd143')
+    if (!def.brain && (p.x - b.x) * b.dir < 0 && Math.floor(t * 4) % 2) sparkle(ctx, x - b.dir * 16, y - 21, '#ffd143')
     if (b.lock) warning(ctx, b, x, sy(b.y + 1.65), sx, sy, 0.55)
     bossHealth(ctx, b, b.max ?? def.health)
   }

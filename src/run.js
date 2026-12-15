@@ -62,12 +62,23 @@ export function plan(seed, loop = 0) {
   return { tramos, level: 2 * loop, families: names, tables, twists, variety, crowd }
 }
 
+// The first tower keeps the guardian of the original game. The others go through the new guardians
+// in an order of the seed, all of them before any comes back.
+export function guardian(seed, loop, catalog = content) {
+  const list = Object.keys(catalog.bosses).filter((key) => catalog.bosses[key].brain)
+  if (!loop || !list.length) return catalog.levels.run.finale.boss
+  const rnd = random((seed ^ 0x6a5d1e) >>> 0)
+  const order = list.map((key) => [rnd(), key]).sort((a, b) => a[0] - b[0]).map(([, key]) => key)
+  return order[(loop - 1) % order.length]
+}
+
 export function newRun(mode, seed = newSeed(), catalog = content, loop = 0) {
   const { twists, ...shape } = plan(seed, loop)
   const g = newGame(mode, 'run', 'llama', catalog, { ...generate(tower(seed, loop), shape), seed, loop, twists })
   // A few coins to start with, so that the first shop of a run is already a choice.
   g.weave = weave(random(seed ^ 0x7ab1ec39))
   if (!loop) g.coins = catalog.shop.start || 0
+  g.guardian = guardian(seed, loop, catalog)
   return g
 }
 
