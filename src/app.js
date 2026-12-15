@@ -3,7 +3,7 @@ import { readSave, save } from './saves.js'
 import { available, roster, portrait, journal, cause, record, bonds } from './journal.js'
 import { combinations, canReroll, rerollCost, roomAt, gift } from './adventure.js'
 import { pair, sew, motifs, threads } from './threads.js'
-import { newGame, modes, dt, step, arms, twist, most, sheet, worse, reroll, takeGift, hearty, omen } from './game.js'
+import { newGame, modes, dt, step, arms, twist, most, sheet, worse, reroll, takeGift, hearty, omen, airJumps } from './game.js'
 import { drawGame, loadImages } from './render.js'
 import { translate, label, fill, t } from './text.js'
 import { enableSound, song, sound } from './audio.js'
@@ -807,7 +807,7 @@ function frame(now) {
   firing ||= !!(input.aimX || input.aimY)
   // Nothing moves under the story: the first control the player touches puts it away.
   if (!$('chapter').hidden) {
-    if (firing || input.left || input.right || input.jump || input.dash || pressed.size) hideCard()
+    if (firing || input.left || input.right || input.jump || input.dash || sticks.up || pressed.size) hideCard()
     else {
       elapsed = 0
       drawGame(ctx, game)
@@ -818,6 +818,13 @@ function frame(now) {
   input.fire ||= firing
   while (elapsed >= dt && game.status === 'playing') {
     tapped.clear()
+    if (sticks.up) {
+      // A held jump takes off again on landing. The air jump needs a new press: let go for one
+      // step, once the climb is over.
+      const p = game.player
+      const spare = !p.grounded && p.vy < 0 && (p.air || 0) < airJumps(game, content.heroes[game.hero])
+      input.jump ||= !(spare && p.jumpHeld)
+    }
     step(game, input, event)
     input.jump = input.dash = false
     input.fire = firing
@@ -968,15 +975,14 @@ document.addEventListener(
 )
 for (const name of ['gesturestart', 'gesturechange', 'dblclick'])
   document.addEventListener(name, (e) => running && e.preventDefault(), { passive: false })
-// Pushing the left stick up jumps, once each time it goes up: let it down a little and push again
-// for a jump in the air.
+// The left stick held up is a held jump: the llama jumps again as soon as it lands, and spends a
+// jump in the air once it starts to fall.
 stick(
   $('moveStick'),
   (dx, dy) => {
     sticks.move = dx
-    if (dy > 0.55 && !sticks.up) input.jump = true
     if (dy > 0.55) sticks.up = true
-    else if (dy < 0.3) sticks.up = false
+    else if (dy < 0.35) sticks.up = false
   },
   () => Object.assign(sticks, { move: 0, up: false }),
 )

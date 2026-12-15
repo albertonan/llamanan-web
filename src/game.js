@@ -583,7 +583,7 @@ function gravity(g, actor, radius, fall = 1, weight = 1) {
 }
 
 // Jumps allowed in the air before landing. A power adds its own to those of the hero here.
-const airJumps = (g, hero) => (hero.airJumps || 0) + rank(g, 'alas')
+export const airJumps = (g, hero) => (hero.airJumps || 0) + rank(g, 'alas')
 
 // Standing exactly on the ground or on a ledge, for a move that skips gravity.
 const supported = (g, actor, radius) =>
