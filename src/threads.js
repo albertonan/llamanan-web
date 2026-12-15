@@ -10,7 +10,7 @@ export const threads = {
   storm: '#a1baff',
 }
 export const motifs = Object.keys(threads)
-const gates = [0, 4, 14, 32]
+const gates = [0, 14, 32, 50]
 
 // The pairs are drawn once, without replacement, on an independent stream of the seed.
 export function weave(random) {

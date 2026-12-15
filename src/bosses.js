@@ -65,7 +65,7 @@ export const bosses = {
   reyazor: {
     skin: 'hawkking',
     brain: 'hawkking',
-    health: 10,
+    health: 11,
     rageAt: 4,
     hitWidth: 0.9,
     hitBottom: 0.3,
