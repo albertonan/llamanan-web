@@ -35,10 +35,15 @@ export const content = {
     },
   },
   heroes: {
-    llama: baseHero,
-    brisa: { ...baseHero, speed: 11.6, form: 'lanza', hue: -115, unlock: ['kill', 30] },
-    cobre: { ...baseHero, extraLives: 2, form: 'rafaga', hue: 105, unlock: ['coin', 150] },
-    lucero: { ...baseHero, airJumps: 1, form: 'bumeran', hue: -65, unlock: ['win', 1] },
+    // Each one gives something and pays for it. Nan has nothing extreme: a plain drop that flies
+    // reach cells farther than the others, and no weakness.
+    llama: { ...baseHero, reach: 2.5 },
+    // Fast, with the lance, but a life fewer.
+    brisa: { ...baseHero, speed: 11.6, extraLives: -1, form: 'lanza', hue: -115, unlock: ['kill', 30] },
+    // Two lives more, with the burst, but heavy legs.
+    cobre: { ...baseHero, speed: 8.6, extraLives: 2, form: 'rafaga', hue: 105, unlock: ['coin', 150] },
+    // A jump in the air, with the boomerang, but the merchants charge her a fifth more.
+    lucero: { ...baseHero, airJumps: 1, price: 1.2, form: 'bumeran', hue: -65, unlock: ['win', 1] },
   },
   enemies: {
     E: {
@@ -85,26 +90,29 @@ export const content = {
     usura: { max: 1, row: 13, price: 20, toll: 6 },
     furia: { max: 1, row: 14, price: 35, lives: 2, damage: 1, haste: 0.65 },
     fuelle: { max: 1, row: 15, price: 30, haste: 0.55, heat: 7, cool: 2.2, fade: 2.5 },
+    // The sling: the drops fly range cells farther for each rank. Sold from the second tower: the
+    // first one is climbed with the reach of the hero.
+    honda: { max: 3, row: 16, price: 20, range: 2.5, from: 2 },
   },
   // The figures of the attack and the powers that add to each. Ranks pile up: damage per drop,
   // rate of fire, count of drops and size of each.
-  stats: { damage: ['fuerza', 'mazo', 'cristal', 'furia'], rate: ['rayo', 'mazo', 'furia', 'fuelle'], count: ['abanico'], size: ['gotaza'] },
+  stats: { damage: ['fuerza', 'mazo', 'cristal', 'furia'], rate: ['rayo', 'mazo', 'furia', 'fuelle'], count: ['abanico'], size: ['gotaza'], range: ['honda'] },
   // Shapes of the attack. The llama carries one at most: a new one takes the place of the old.
   // Each keeps some figures and ignores the ranks bought for the rest.
   //   estallido  the drop bursts on what it hits, or at the end of its range, and wounds all around
   //   lanza      the drop flies faster and goes through enemies
   //   arco       the drop is lobbed: it climbs some four rows and falls
   forms: {
-    estallido: { row: 16, price: 45, keeps: ['damage', 'size'], wait: 1.5, radius: 1.5, range: 7 },
-    lanza: { row: 17, price: 45, keeps: ['damage', 'rate'], speed: 1.3, pierce: true },
-    arco: { row: 18, price: 45, keeps: ['damage', 'rate', 'count'], speed: 0.45, rise: 16, fall: 32 },
+    estallido: { row: 17, price: 45, keeps: ['damage', 'size', 'range'], wait: 1.5, radius: 1.5, range: 7 },
+    lanza: { row: 18, price: 45, keeps: ['damage', 'rate', 'range'], speed: 1.3, pierce: true, reach: 1.3 },
+    arco: { row: 19, price: 45, keeps: ['damage', 'rate', 'count'], speed: 0.45, rise: 16, fall: 32 },
     //   rafaga    three drops in a row, gap seconds apart, and then a long wait
     //   bumeran   the drop goes out for out seconds and comes back to the llama, wounding on both ways
     //   perdigon  five small drops in a spread that fly only a short way; a guardian takes one wound
     //             from the whole spread
-    rafaga: { row: 19, price: 45, keeps: ['damage', 'count', 'size'], wait: 2.6, burst: 3, gap: 0.08 },
-    bumeran: { row: 20, price: 45, keeps: ['damage', 'size'], wait: 1.05, speed: 0.85, out: 0.4, pierce: true },
-    perdigon: { row: 21, price: 45, keeps: ['damage', 'rate'], wait: 1.05, pellets: 5, spread: 0.45, life: 0.17 },
+    rafaga: { row: 20, price: 45, keeps: ['damage', 'count', 'size', 'range'], wait: 2.6, burst: 3, gap: 0.08 },
+    bumeran: { row: 21, price: 45, keeps: ['damage', 'size'], wait: 1.05, speed: 0.85, out: 0.4, pierce: true },
+    perdigon: { row: 22, price: 45, keeps: ['damage', 'rate'], wait: 1.05, pellets: 5, spread: 0.45, life: 0.17 },
   },
   // What each motif of the blanket takes in exchange for what it gives.
   //   moth   wait between shots      moon   running speed      thorn  shop prices
@@ -132,10 +140,10 @@ export const content = {
   //   viento  gusts push the llama sideways while it is in the air, one way and then the other
   //   elite   the enemies of the stretch have twice the health and leave a coin each
   twists: {
-    marea: { row: 22, speed: 0.8, lead: 10, rest: 2.5, toss: 1.25 },
-    oscuro: { row: 23, sight: 5.5, least: 4 },
-    viento: { row: 24, push: 2.6, calm: 3.5, blow: 2.5, warn: 0.7 },
-    elite: { row: 25, health: 2, coins: 1 },
+    marea: { row: 23, speed: 0.8, lead: 10, rest: 2.5, toss: 1.25 },
+    oscuro: { row: 24, sight: 5.5, least: 4 },
+    viento: { row: 25, push: 2.6, calm: 3.5, blow: 2.5, warn: 0.7 },
+    elite: { row: 26, health: 2, coins: 1 },
   },
   // The event of each land: every so many seconds, after a warning, it happens for a while.
   // erupcion: embers rain around the llama. ventisca: gusts push it in the air. apagon: it sees
@@ -151,7 +159,7 @@ export const content = {
   // prize for finishing it. Taking one is free and passing by is allowed. The first tower brings
   // one in a fixed stretch, later ones by chance. The prize is a rank of a power, lives or coins.
   // row is that of the icon of the coins.
-  dares: { first: 2, chance: 0.35, power: 0.6, purse: 25, row: 26 },
+  dares: { first: 2, chance: 0.35, power: 0.6, purse: 25, row: 27 },
   ember: { radius: 2, perMagnet: 0.5, cooldown: 0.3 },
   // Entry is charged only on the first visit. Stock is a separate purchase.
   shop: { start: 15, cap: 12, from: 1, entry: 5, knock: 0.4, hold: 0.6, heart: { price: 15, lives: 2, chance: 0.3 }, pact: { lives: 2, chance: 0.3 } },
@@ -195,7 +203,8 @@ export const content = {
   },
   // A pattern is a cycle of volleys. Each entry is one launch height.
   attacks: {
-    drop: { sprite: 'ataquellama', speed: 22, offset: 0.32, cooldown: 0.5, pattern: [[1]], sound: 'gota' },
+    // The drop of the llama dries up after range cells: aiming anywhere is not aiming at everything.
+    drop: { sprite: 'ataquellama', speed: 22, offset: 0.32, cooldown: 0.5, pattern: [[1]], sound: 'gota', range: 6.5 },
     blade: { sprite: 'ataqueenemigo', speed: 10, offset: 0, cooldown: 1.5, pattern: [[0.87]] },
     volley: {
       sprite: 'ataqueenemigo',

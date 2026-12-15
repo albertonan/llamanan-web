@@ -84,7 +84,8 @@ export function newRun(mode, seed = newSeed(), catalog = content, loop = 0, hero
   if (!loop) {
     g.coins = catalog.shop.start || 0
     const chosen = catalog.heroes[hero]
-    g.player.hp += chosen.extraLives || 0
+    // A hero with a life fewer still starts with one, even in the hard mode.
+    g.player.hp = Math.max(1, g.player.hp + (chosen.extraLives || 0))
     if (chosen.form) g.form = chosen.form
   }
   g.guardian = guardian(seed, loop, catalog)

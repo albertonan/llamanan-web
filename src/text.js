@@ -103,6 +103,7 @@ const words = {
       extras: 'Fuentes de daño extra',
       damage: 'Daño por gota',
       rate: 'Disparos por segundo',
+      range: 'Alcance (casillas)',
       drops: 'Gotas por disparo',
       shot: 'Velocidad de la gota',
       size: 'Tamaño de la gota (%)',
@@ -131,6 +132,7 @@ const words = {
     usura: 'Usura',
     furia: 'Furia',
     fuelle: 'Fuelle',
+    honda: 'Honda',
     corazon: 'Corazón',
     // A pair is read by its number: the first line when it is one, the second otherwise. A power
     // that feeds two figures of the attack has a line for each, by the name of the figure.
@@ -152,6 +154,7 @@ const words = {
       usura: 'Una moneda por cada enemigo eliminado.',
       furia: { damage: 'Con dos vidas o menos, haces {n} de daño.', rate: 'Con dos vidas o menos, disparas más rápido.' },
       fuelle: 'Disparas mucho más rápido.',
+      honda: 'Tus gotas llegan a {n} casillas.',
     },
     // What the powers that give and take take, in a line of its own.
     costs: {
@@ -177,7 +180,7 @@ const words = {
     rafaga: 'Ráfaga',
     bumeran: 'Bumerán',
     perdigon: 'Perdigones',
-    figures: { damage: 'el daño', rate: 'la cadencia', count: 'el número de gotas', size: 'el tamaño' },
+    figures: { damage: 'el daño', rate: 'la cadencia', count: 'el número de gotas', size: 'el tamaño', range: 'el alcance' },
     and: 'y',
     idleWith: 'Sin efecto con {form}',
     partWith: 'Con {form} solo aporta {list}',
@@ -298,6 +301,7 @@ const words = {
       extras: 'Extra damage sources',
       damage: 'Damage per drop',
       rate: 'Shots per second',
+      range: 'Range (cells)',
       drops: 'Drops per shot',
       shot: 'Drop speed',
       size: 'Drop size (%)',
@@ -326,6 +330,7 @@ const words = {
     usura: 'Usury',
     furia: 'Rage',
     fuelle: 'Bellows',
+    honda: 'Sling',
     corazon: 'Heart',
     effects: {
       alas: ['Double jump: jump again in midair.', 'Triple jump: jump {n} times in midair.'],
@@ -345,6 +350,7 @@ const words = {
       usura: 'A coin for every enemy defeated.',
       furia: { damage: 'On two lives or fewer, you deal {n} damage.', rate: 'On two lives or fewer, you fire faster.' },
       fuelle: 'You fire much faster.',
+      honda: 'Your drops reach {n} cells.',
     },
     costs: {
       cristal: 'Every hit takes one more life.',
@@ -368,7 +374,7 @@ const words = {
     rafaga: 'Burst Fire',
     bumeran: 'Boomerang',
     perdigon: 'Buckshot',
-    figures: { damage: 'damage', rate: 'rate of fire', count: 'number of drops', size: 'size' },
+    figures: { damage: 'damage', rate: 'rate of fire', count: 'number of drops', size: 'size', range: 'range' },
     and: 'and',
     idleWith: 'No effect with {form}',
     partWith: 'With {form} it only adds {list}',

@@ -113,7 +113,7 @@ function updateMenu() {
   label($('sound'), data.sound ? t.mute : t.unmute)
   $('mode').textContent = t[data.mode]
   const hero = content.heroes[data.hero]
-  $('lives').innerHTML = icon('heart') + '×' + (modes[data.mode] + (hero.extraLives || 0))
+  $('lives').innerHTML = icon('heart') + '×' + Math.max(1, modes[data.mode] + (hero.extraLives || 0))
   $('heroes').innerHTML = portrait(data.hero) + '<span>' + t.heroes + ' · <strong>' + t.heroNames[data.hero] + '</strong></span>›'
   $('mascot').style.filter = 'hue-rotate(' + (hero.hue || 0) + 'deg)'
   $('start').querySelector('span').textContent = saved ? t.resume : t.play
@@ -325,6 +325,8 @@ const amounts = {
   abanico: (rank) => 2 * rank,
   fuerza: (rank, def, stat, state) => arms(state).damage,
   gotaza: (rank, def) => percent(def.size * rank),
+  // The reach of a drop with every rank of the sling, as the form in use leaves it.
+  honda: (rank, def, stat, state) => String(Math.round(Math.min(arms(state).range, 16) * 10) / 10).replace('.', t.decimal),
   mazo: (rank, def, stat, state) => (stat === 'rate' ? percent(def.wait ** rank - 1) : arms(state).damage),
   corazon: () => content.shop.heart.lives - (game.weave?.sewn.includes('ember') ? content.costs.ember : 0),
   cristal: (rank, def, stat, state) => arms(state).damage,
@@ -986,14 +988,28 @@ stick(
   },
   () => Object.assign(sticks, { move: 0, up: false }),
 )
+// The right stick has a dead zone: inside it the aim does not change, so a thumb that rests or
+// slides a little keeps firing where it pointed. A touch that never leaves it fires once ahead.
+// Near one of the eight directions the aim settles on it.
+let aimed = false
+const snap = (a) => {
+  const near = Math.round(a / (Math.PI / 4)) * (Math.PI / 4)
+  return Math.abs(a - near) < 0.17 ? near : a
+}
 stick(
   $('aimStick'),
   (dx, dy) => {
+    if (Math.hypot(dx, dy) < 0.4) return
+    const a = snap(Math.atan2(dy, dx))
+    aimed = true
     sticks.firing = true
-    const far = Math.hypot(dx, dy)
-    ;[sticks.aimX, sticks.aimY] = far > 0.3 ? [dx / far, dy / far] : [0, 0]
+    ;[sticks.aimX, sticks.aimY] = [Math.cos(a), Math.sin(a)]
   },
-  () => Object.assign(sticks, { firing: false, aimX: 0, aimY: 0 }),
+  () => {
+    if (!aimed) tapped.add('fire')
+    aimed = false
+    Object.assign(sticks, { firing: false, aimX: 0, aimY: 0 })
+  },
 )
 
 // A controller: the left stick or the cross runs, the right stick fires where it points, A jumps,

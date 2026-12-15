@@ -26,7 +26,7 @@ const steep = (g, catalog, key) => {
 export function cost(g, power, catalog = content) {
   const def = catalog.powers[power]
   // The thistle of the blanket makes the merchants dearer.
-  const dear = (1 + cycle(g) * (catalog.loops?.price || 0)) * (has(g, 'thorn') ? catalog.costs?.thorn ?? 1 : 1)
+  const dear = (1 + cycle(g) * (catalog.loops?.price || 0)) * (has(g, 'thorn') ? catalog.costs?.thorn ?? 1 : 1) * (catalog.heroes[g.hero]?.price || 1)
   // A form of the attack has no ranks: it costs the same every time.
   const form = catalog.forms?.[power]
   if (form) return Math.round(form.price * dear)
@@ -115,6 +115,12 @@ export function arms(g, catalog = content) {
     count: ranks('abanico', 'count'),
     size: 1 + (powers.gotaza?.size || 0) * big,
     speed: base.speed * (form?.speed || 1) * (powers.gotaza?.slow ?? 1) ** big * toll(g, 'sun', catalog),
+    // How far a drop flies in a run (the classic tower keeps its endless drop). A burst goes off at
+    // its own range, which the sling also stretches. The lob, the boomerang and the pellets end on
+    // their own and keep no range. The reach of a hero is that of its plain drop.
+    range: !base.range || !g.offers || (form && !form.keeps.includes('range'))
+      ? Infinity
+      : ((form?.range ?? base.range + (catalog.heroes[g.hero].reach || 0)) + (powers.honda?.range || 0) * ranks('honda', 'range')) * (form?.reach || 1),
   }
 }
 
@@ -137,6 +143,8 @@ export function sheet(g, catalog = content) {
       extras: extras(g, form),
       damage: attack.damage,
       rate: round(rate, 100),
+      // Cells a drop flies; one that ends on its own reads as the width of the tower.
+      range: round(Math.min(attack.range, 16)),
       drops,
       shot: round(attack.speed),
       size: Math.round(attack.size * 100),
@@ -145,7 +153,7 @@ export function sheet(g, catalog = content) {
       shields: shields(g),
       harm: harm(g, catalog),
       blink: round(blink(g, catalog), 100),
-      price: Math.round(100 * toll(g, 'thorn', catalog)),
+      price: Math.round(100 * toll(g, 'thorn', catalog) * (catalog.heroes[g.hero]?.price || 1)),
       fine: fine(g, catalog),
     }
   }
@@ -206,7 +214,17 @@ function portent(g, emit, catalog) {
     emit('tramo')
   } else if (o.kind === 'polen') {
     for (let i = 0; i < o.coins; i++) g.items.push({ x: clamp(p.x + (i - 1) * 2.2, 0.5, g.width - 0.5), y: p.y + 2.2 + i * 0.6 })
+    rise(g, catalog)
   }
+}
+// Coins that fall from the sky bring the tide with them: it climbs from a little below for a
+// while and then sinks. A llama that stands still to gather them is caught just as it ends; one
+// that keeps climbing never sees it.
+const surge = 14
+function rise(g, catalog) {
+  if (g.tide || g.boss || !catalog.twists?.marea || g.inside !== undefined) return
+  // Always well below the llama, even at the foot of a stretch: a warning, not an ambush.
+  g.tide = { tramo: g.tramo, y: g.player.y - 10, rest: 0, forced: true, until: g.elapsed + surge }
 }
 // The wind of a stretch comes in gusts with calm in between, one way and then the other.
 // dir is where it blows now, next where the coming gust will, and soon that it is about to start.
@@ -744,6 +762,7 @@ function shoot(g, input, emit, catalog) {
       steer(shot, { x: shot.x + (input.aimX || 0), y: shot.y + (input.aimY || 0) }, attack.speed)
     } else if (target) steer(shot, target, attack.speed)
     if (eye) shot.thread = 'eye'
+    if (attack.range < Infinity) shot.range = attack.range
     if (attack.damage > 1) shot.damage = attack.damage
     if (eye) shot.damage = attack.damage + 1
     if (attack.size > 1) shot.size = attack.size
@@ -822,8 +841,11 @@ function spent(g, power, catalog) {
   return def ? rank(g, power) >= def.max : !!catalog.forms?.[power] && g.form === power
 }
 // What may still be offered: powers below their top rank and the forms the llama does not carry.
+// A power with a tower of its own is sold from that tower on.
 const open = (g, catalog) =>
-  [...Object.keys(catalog.powers), ...Object.keys(catalog.forms || {})].filter((name) => !spent(g, name, catalog))
+  [...Object.keys(catalog.powers), ...Object.keys(catalog.forms || {})].filter(
+    (name) => !spent(g, name, catalog) && !(catalog.powers[name]?.from > cycle(g) + 1),
+  )
 
 // Use a separate stream for each stretch so exploring never rerolls the tower.
 const offerKey = (g, tramo) => tramo + 1 + 16 * cycle(g)
@@ -911,9 +933,10 @@ function unfold(g, tramo, catalog) {
 function flood(g, emit, catalog) {
   const tide = g.tide
   if (!tide) return
-  const def = catalog.twists[g.twists[tide.tramo]]
+  // A tide brought by falling coins climbs as that of the twist does.
+  const def = tide.forced ? catalog.twists.marea : catalog.twists[g.twists[tide.tramo]]
   const p = g.player
-  if (!def?.lead || g.tramo > tide.tramo) {
+  if (!def?.lead || g.tramo > tide.tramo || (tide.forced && g.elapsed > tide.until)) {
     // The stretch is behind: the tide sinks out of sight.
     tide.y -= 8 * dt
     if (tide.y < g.camera - 2) delete g.tide
@@ -1623,6 +1646,7 @@ export function step(g, input = {}, emit = () => {}, catalog = content) {
     return
   }
   celebrate(g, dt)
+  if (g.offers && festive(g, 'gold')) rise(g, catalog)
   move(g, input, emit, catalog)
   if (g.status !== 'playing') return
   const p = g.player
@@ -1719,10 +1743,11 @@ export function step(g, input = {}, emit = () => {}, catalog = content) {
     // Vertical shots need a lifetime even in a tower hundreds of rows high.
     if (shot.ttl === undefined && shot.vy) shot.ttl = 2.5
     let gone = (shot.ttl !== undefined && (shot.ttl -= pace) <= 0) || impact(g, shot, emit, catalog)
-    // A burst that met nothing goes off at the end of its range.
-    if (form?.range) shot.travel = (shot.travel || 0) + Math.hypot(shot.vx, shot.vy || 0) * pace
-    if (!gone && form?.range && shot.travel >= form.range) {
-      blast(g, shot, emit, catalog)
+    // A drop dries up at the end of its range, and a burst that met nothing goes off there.
+    const reach = shot.range ?? form?.range
+    if (reach) shot.travel = (shot.travel || 0) + Math.hypot(shot.vx, shot.vy || 0) * pace
+    if (!gone && reach && shot.travel >= reach) {
+      if (form?.radius) blast(g, shot, emit, catalog)
       gone = true
     }
     if (gone) g.shots.splice(i, 1)
