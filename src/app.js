@@ -1,5 +1,5 @@
 import { pair, sew, motifs, threads } from './threads.js'
-import { newGame, restore, modes, dt, step, arms, twist, most } from './game.js'
+import { newGame, restore, modes, dt, step, arms, twist, most, sheet, worse } from './game.js'
 import { drawGame, loadImages } from './render.js'
 import { translate, label, fill, t } from './text.js'
 import { enableSound, song, sound } from './audio.js'
@@ -260,7 +260,17 @@ const amounts = {
   fuerza: () => arms(game).damage,
   gotaza: (rank, def) => percent(def.size * rank),
   mazo: (rank, def, stat) => (stat === 'rate' ? percent(def.wait ** rank - 1) : arms(game).damage),
-  corazon: () => content.shop.heart.lives,
+  corazon: () => content.shop.heart.lives - (game.weave?.sewn.includes('ember') ? content.costs.ember : 0),
+  cristal: () => arms(game).damage,
+  pezunas: (rank, def) => percent(def.speed ** rank - 1),
+  // The damage of a drop in a rage, whatever the lives left now.
+  furia: () => arms({ ...game, player: { ...game.player, hp: 0 } }).damage,
+}
+// The number in what a power takes: speed lost, coins lost per hit, shots before the heat.
+const drawbacks = {
+  coraza: (rank, def) => percent(1 - def.slow ** rank),
+  usura: (rank, def) => def.toll,
+  fuelle: (rank, def) => def.heat,
 }
 function effect(name) {
   const rank = game.powers?.[name]
@@ -274,6 +284,7 @@ function effect(name) {
   // A power that feeds several figures tells each in its own line, and under a form those it keeps.
   const stats = kept(name, game.form).length ? kept(name, game.form) : feeds(name)
   const lines = typeof line === 'string' || Array.isArray(line) ? [tell(line)] : stats.map((stat) => tell(line[stat], stat))
+  if (t.costs[name]) lines.push(fill(t.costs[name], { n: drawbacks[name]?.(rank, def) }))
   if (name === 'iman' && game.weave?.sewn.includes('ember')) lines.push(t.emberMagnet)
   if (idle(name, game.form)) lines.push(note(name) + '.')
   return lines.join('\n')
@@ -355,7 +366,8 @@ function restart(seed) {
 // The only descriptions in the game are in pause, for what is actually equipped.
 function inventory() {
   const item = (image, name, line) => '<li>' + image + '<span><strong>' + name + '</strong><small>' + line + '</small></span></li>'
-  const items = (game.weave?.sewn || []).map((key) => item(emblem(key), ...t.threads[key]))
+  // A motif tells what it gives and, on its own line, what it takes.
+  const items = (game.weave?.sewn || []).map((key) => item(emblem(key), t.threads[key][0], t.threads[key].slice(1).join('\n')))
   if (content.forms[game.form]) items.push(item(badge(game.form), t[game.form], t.forms[game.form]))
   for (const key of owned(game)) {
     const description = idle(key, game.form) ? note(key) : effect(key)
@@ -365,9 +377,26 @@ function inventory() {
   if (hazard) items.push(item(badge(hazard), t[hazard], t.twists[hazard]))
   return items.length ? '<ul class="notes">' + items.join('') + '</ul>' : ''
 }
+// The figures of the llama: those of a llama with nothing, those of now and what changed, in green
+// when it helps and in red when it hurts.
+function stats() {
+  if (!game.offers) return ''
+  const { bare, now } = sheet(game)
+  const number = (x) => String(x).replace('.', t.decimal)
+  const lines = Object.keys(now).map((key) => {
+    const change = Math.round((now[key] - bare[key]) * 100) / 100
+    const good = worse.includes(key) ? change < 0 : change > 0
+    const tag = change ? '<em class="' + (good ? 'up' : 'down') + '">' + (change > 0 ? '+' : '−') + number(Math.abs(change)) + '</em>' : ''
+    return '<tr><th scope="row">' + t.sheet[key] + '</th><td>' + number(bare[key]) + '</td><td>' + number(now[key]) + tag + '</td></tr>'
+  })
+  return (
+    '<details class="sheet" open><summary>' + t.sheet.title + '</summary><table><thead><tr><td></td><th scope="col">' + t.sheet.base +
+    '</th><th scope="col">' + t.sheet.now + '</th></tr></thead><tbody>' + lines.join('') + '</tbody></table></details>'
+  )
+}
 function summary(over) {
   return (
-    (over ? '' : inventory()) +
+    (over ? '' : inventory() + stats()) +
     towerRow(game) +
     stageRow(game) +
     (over && game.offers ? '' : row(t.coin, wallet(game))) +

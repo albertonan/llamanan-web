@@ -17,7 +17,8 @@ const cycle = (g) => g.loop || 0
 // Coins that the next rank of a power costs, or the hearts of the shop.
 export function cost(g, power, catalog = content) {
   const def = catalog.powers[power]
-  const dear = 1 + cycle(g) * (catalog.loops?.price || 0)
+  // The thistle of the blanket makes the merchants dearer.
+  const dear = (1 + cycle(g) * (catalog.loops?.price || 0)) * (has(g, 'thorn') ? catalog.costs?.thorn ?? 1 : 1)
   // A form of the attack has no ranks: it costs the same every time.
   const form = catalog.forms?.[power]
   if (form) return Math.round(form.price * dear)
@@ -35,8 +36,28 @@ function heal(g, lives, catalog) {
   p.hp = Math.max(p.hp, Math.min(most(g, catalog), p.hp + lives))
   return p.hp > before
 }
-// Lives that a hit takes.
-export const harm = (g, catalog = content) => 1 + Math.floor(cycle(g) * (catalog.loops?.harm || 0))
+// Lives that a hit takes. A glass drop makes the llama as brittle as it.
+export const harm = (g, catalog = content) =>
+  1 + Math.floor(cycle(g) * (catalog.loops?.harm || 0)) + rank(g, 'cristal') * (catalog.powers?.cristal?.harm || 0)
+// What a motif of the blanket takes in exchange, or nothing without it.
+const toll = (g, key, catalog, none = 1) => (has(g, key) ? catalog.costs?.[key] ?? none : none)
+// Shields ready at the start of each stretch: those of the shield and those of the armour.
+const shields = (g) => rank(g, 'escudo') + rank(g, 'coraza')
+// Rage wakes with few lives left.
+const raging = (g, catalog) => rank(g, 'furia') > 0 && g.player.hp <= (catalog.powers?.furia?.lives ?? 0)
+// Lives of a heart bought or won: the ember of the hearth burns one of them.
+export const hearty = (g, catalog = content) => catalog.shop.heart.lives - toll(g, 'ember', catalog, 0)
+// Seconds safe after a hit: the eye of the grandmother and light hooves shorten them.
+const blink = (g, catalog) => toll(g, 'eye', catalog) * (catalog.powers?.pezunas?.blink ?? 1) ** rank(g, 'pezunas')
+// Coins that a hit takes, with the bell or the usurer.
+const fine = (g, catalog) => toll(g, 'bell', catalog, 0) + (rank(g, 'usura') ? catalog.powers?.usura?.toll ?? 0 : 0)
+// Running speed of the llama with its powers and blanket, before the floor changes it.
+export const stride = (g, catalog = content) => catalog.heroes[g.hero].speed * legs(g, catalog)
+// The share of it that the powers and the blanket leave.
+const legs = (g, catalog) => {
+  const powers = catalog.powers || {}
+  return toll(g, 'moon', catalog) * (powers.coraza?.slow ?? 1) ** rank(g, 'coraza') * (powers.pezunas?.speed ?? 1) ** rank(g, 'pezunas')
+}
 // The floor under the llama: each environment of a run has its own effect.
 function terrain(g, catalog) {
   if (!g.grounds || g.boss) return null
@@ -60,19 +81,56 @@ export function arms(g, catalog = content) {
   const form = catalog.forms?.[g.form]
   const ranks = (name, stat) => (!form || form.keeps.includes(stat) ? rank(g, name) : 0)
   const big = ranks('gotaza', 'size')
+  const rage = raging(g, catalog)
   return {
     form: form ? g.form : null,
-    damage: 1 + ranks('fuerza', 'damage') + (powers.mazo?.damage || 0) * ranks('mazo', 'damage'),
+    damage:
+      1 +
+      ranks('fuerza', 'damage') +
+      (powers.mazo?.damage || 0) * ranks('mazo', 'damage') +
+      (powers.cristal?.damage || 0) * ranks('cristal', 'damage') +
+      (rage ? (powers.furia?.damage || 0) * ranks('furia', 'damage') : 0),
     wait:
       base.cooldown *
       (form?.wait || 1) *
       (powers.rayo?.haste ?? 1) ** ranks('rayo', 'rate') *
-      (powers.mazo?.wait ?? 1) ** ranks('mazo', 'rate'),
+      (powers.mazo?.wait ?? 1) ** ranks('mazo', 'rate') *
+      (powers.fuelle?.haste ?? 1) ** ranks('fuelle', 'rate') *
+      (rage ? (powers.furia?.haste ?? 1) ** ranks('furia', 'rate') : 1) *
+      toll(g, 'moth', catalog),
     count: ranks('abanico', 'count'),
     size: 1 + (powers.gotaza?.size || 0) * big,
-    speed: base.speed * (form?.speed || 1) * (powers.gotaza?.slow ?? 1) ** big,
+    speed: base.speed * (form?.speed || 1) * (powers.gotaza?.slow ?? 1) ** big * toll(g, 'sun', catalog),
   }
 }
+
+// The figures of the llama for the pause, as it is now and as it would be with no power, form or
+// motif: what each choice gave and took. Rounded as they are shown.
+export function sheet(g, catalog = content) {
+  const figures = (g) => {
+    const hero = catalog.heroes[g.hero]
+    const attack = arms(g, catalog)
+    const form = catalog.forms?.[attack.form]
+    const round = (x, n = 10) => Math.round(x * n) / n
+    return {
+      damage: attack.damage,
+      rate: round((form?.burst || 1) / attack.wait, 100),
+      drops: (1 + 2 * attack.count) * (form?.pellets || 1) * (form?.burst || 1),
+      shot: round(attack.speed),
+      size: Math.round(attack.size * 100),
+      run: round(hero.speed * legs(g, catalog)),
+      jumps: airJumps(g, hero),
+      shields: shields(g),
+      harm: harm(g, catalog),
+      blink: round(blink(g, catalog), 100),
+      price: Math.round(100 * toll(g, 'thorn', catalog)),
+      fine: fine(g, catalog),
+    }
+  }
+  return { now: figures(g), bare: figures({ ...g, powers: {}, form: null, weave: g.weave && { ...g.weave, sewn: [] } }) }
+}
+// Figures where less is better.
+export const worse = ['harm', 'price', 'fine']
 
 // The twist of the stretch the llama is in, if any.
 export function twist(g, catalog = content) {
@@ -333,7 +391,7 @@ function enterArena(g, emit, catalog) {
   // The choices of a run come along, with the shield ready again. The offers left behind do not.
   Object.assign(g, scene(finale, catalog), {
     goal: g.goal,
-    player: { ...player(g.player.hp, ...finale.spawn), shield: rank(g, 'escudo') },
+    player: { ...player(g.player.hp, ...finale.spawn), shield: shields(g) },
     boss,
   })
   if (g.picks) g.picks = []
@@ -363,7 +421,7 @@ function fire(g, actor, id, dir, catalog, emit) {
 function hurt(g, emit, catalog, source) {
   const p = g.player
   if (p.immune > 0) return
-  p.immune = 1
+  p.immune = blink(g, catalog)
   if (source) g.hazardHit = { at: g.elapsed, source }
   if (p.shield > 0) {
     p.shield--
@@ -372,6 +430,13 @@ function hurt(g, emit, catalog, source) {
     return
   }
   p.hp = Math.max(0, p.hp - harm(g, catalog))
+  // A hit also costs coins with the bell or the usurer, and the captive cloud stuns the llama.
+  const lost = Math.min(g.coins, fine(g, catalog))
+  if (lost) {
+    g.coins -= lost
+    g.fined = (g.fined || 0) + lost
+  }
+  if (has(g, 'storm')) p.cooldown = Math.max(p.cooldown, catalog.costs?.storm ?? 0)
   emit('hit')
   if (!p.hp) {
     g.status = 'dead'
@@ -439,11 +504,12 @@ function move(g, input, emit, catalog) {
   let burst = !!hero.dash && p.dash > 0
   if (!burst) {
     const soil = (p.grounded && terrain(g, catalog)) || {}
-    const want = (Number(!!input.right) - Number(!!input.left)) * hero.speed * (soil.speed || 1)
+    const want = (Number(!!input.right) - Number(!!input.left)) * hero.speed * (soil.speed || 1) * legs(g, catalog)
     if (soil.slide) {
       // On ice the llama gathers speed and stops little by little. In the air it steers as always.
-      const change = (hero.speed / (soil.slide * harsh(g, catalog))) * dt
-      p.vx = clamp(p.vx, -hero.speed, hero.speed)
+      const top = hero.speed * legs(g, catalog)
+      const change = (top / (soil.slide * harsh(g, catalog))) * dt
+      p.vx = clamp(p.vx, -top, top)
       p.vx += clamp(want - p.vx, -change, change)
     } else p.vx = want
     if (want) p.dir = Math.sign(want)
@@ -485,34 +551,26 @@ function move(g, input, emit, catalog) {
   const clip = catalog.skins[hero.skin]?.clips[p.action]
   const over = !clip || (g.elapsed - p.since) * (clip.fps || 1) >= clip.frames.length
   if (p.action && (over || (p.grounded && p.action === 'double'))) p.action = null
+  // The bellows heat up with every shot and cool down while the llama holds its fire.
+  if (p.heat && !input.fire) p.heat = Math.max(0, p.heat - (catalog.powers?.fuelle?.fade || 0) * dt)
+  // The rest of a volley goes out on its own, gap seconds apart.
+  if (p.burst > 0 && g.elapsed >= p.burstAt) {
+    p.burst--
+    p.burstAt = g.elapsed + (catalog.forms?.[g.form]?.gap || 0)
+    shoot(g, input, emit, catalog)
+  }
   if (input.fire && p.cooldown <= 0) {
-    const attack = arms(g, catalog)
+    const attack = shoot(g, input, emit, catalog)
     const form = catalog.forms?.[attack.form]
     p.cooldown = attack.wait
-    const first = g.shots.length
-    const facing = input.aimX || p.dir
-    const manual = input.aimX || input.aimY
-    const target = !manual && input.assist && !form?.rise && nearest(g, p.x, p.y + 1, 5.5, facing)
-    const eye = has(g, 'eye') && ((p.focus = (p.focus || 0) + 1) % 3 === 1)
-    fire(g, p, hero.attack, facing, catalog, emit)
-    for (const shot of g.shots.slice(first)) {
-      shot.vx = facing * attack.speed
-      if (manual) {
-        shot.x = p.x + (input.aimX || 0) * catalog.attacks[hero.attack].offset
-        steer(shot, { x: shot.x + (input.aimX || 0), y: shot.y + (input.aimY || 0) }, attack.speed)
-      } else if (target) steer(shot, target, attack.speed)
-      if (eye) shot.thread = 'eye'
-      if (attack.damage > 1) shot.damage = attack.damage
-      if (eye) shot.damage = attack.damage + 1
-      if (attack.size > 1) shot.size = attack.size
-      if (!form) continue
-      shot.form = attack.form
-      // A burst remembers where it left, a lob starts upwards and a lance tells its wounds apart.
-      if (form.range) shot.from = shot.x
-      if (form.rise) shot.vy = (shot.vy || 0) + form.rise
-      if (form.pierce) shot.mark = p.marks = (p.marks || 0) + 1
+    if (form?.burst) Object.assign(p, { burst: form.burst - 1, burstAt: g.elapsed + form.gap })
+    const bellows = catalog.powers?.fuelle
+    if (rank(g, 'fuelle') && (p.heat = (p.heat || 0) + 1) >= bellows.heat) {
+      p.heat = 0
+      p.cooldown = Math.max(p.cooldown, bellows.cool)
+      p.overheat = g.elapsed
+      emit('quema')
     }
-    fan(g, first, attack.count, catalog)
     if (has(g, 'moth') && !(p.moth > g.elapsed)) {
       const pet = moth(p, g.elapsed)
       const aim = nearest(g, pet.x, pet.y, 9)
@@ -525,6 +583,55 @@ function move(g, input, emit, catalog) {
     }
   }
   follow(g)
+}
+
+// One discharge of the llama, as its powers and its form leave it. Returns the figures of the attack.
+function shoot(g, input, emit, catalog) {
+  const hero = catalog.heroes[g.hero]
+  const p = g.player
+  const attack = arms(g, catalog)
+  const form = catalog.forms?.[attack.form]
+  const first = g.shots.length
+  const facing = input.aimX || p.dir
+  const manual = input.aimX || input.aimY
+  const target = !manual && input.assist && !form?.rise && nearest(g, p.x, p.y + 1, 5.5, facing)
+  const eye = has(g, 'eye') && ((p.focus = (p.focus || 0) + 1) % 3 === 1)
+  fire(g, p, hero.attack, facing, catalog, emit)
+  for (const shot of g.shots.slice(first)) {
+    shot.vx = facing * attack.speed
+    if (manual) {
+      shot.x = p.x + (input.aimX || 0) * catalog.attacks[hero.attack].offset
+      steer(shot, { x: shot.x + (input.aimX || 0), y: shot.y + (input.aimY || 0) }, attack.speed)
+    } else if (target) steer(shot, target, attack.speed)
+    if (eye) shot.thread = 'eye'
+    if (attack.damage > 1) shot.damage = attack.damage
+    if (eye) shot.damage = attack.damage + 1
+    if (attack.size > 1) shot.size = attack.size
+    if (!form) continue
+    shot.form = attack.form
+    // A burst remembers where it left, a lob starts upwards and a lance tells its wounds apart.
+    if (form.range) shot.from = shot.x
+    if (form.rise) shot.vy = (shot.vy || 0) + form.rise
+    if (form.pierce) shot.mark = p.marks = (p.marks || 0) + 1
+  }
+  fan(g, first, attack.count, catalog)
+  if (form?.pellets) spray(g, first, form)
+  return attack
+}
+
+// Shot spreads each drop into small pellets that fly a short way. The whole discharge shares a
+// number, so that a guardian takes one wound from it.
+function spray(g, first, form) {
+  const p = g.player
+  p.volley = (p.volley || 0) + 1
+  for (const shot of g.shots.splice(first)) {
+    for (let k = 0; k < form.pellets; k++) {
+      const a = (k / (form.pellets - 1) - 0.5) * 2 * form.spread
+      const vy = shot.vy || 0
+      const [c, s] = [Math.cos(a), Math.sin(a)]
+      g.shots.push({ ...shot, vx: shot.vx * c - vy * s, vy: shot.vx * s + vy * c, ttl: form.life, size: 0.7, volley: p.volley })
+    }
+  }
 }
 
 // Each rank of the fan adds a pair of leaning copies to every shot just fired.
@@ -685,14 +792,15 @@ function flood(g, emit, catalog) {
 // A power, a form, hearts or a bag of coins reach the run, bought or won.
 function gain(g, power, catalog) {
   const p = g.player
-  if (power === 'corazon') heal(g, catalog.shop.heart.lives, catalog)
+  // The ember of the hearth burns a life of every heart bought.
+  if (power === 'corazon') heal(g, hearty(g, catalog), catalog)
   else if (power === 'bolsa') {
     const coins = catalog.dares.purse * (cycle(g) + 1)
     g.coins += coins
     g.earned += coins
   } else if (catalog.forms?.[power]) g.form = power
   else g.powers[power] = rank(g, power) + 1
-  if (power === 'escudo') p.shield = g.powers.escudo
+  if (power === 'escudo' || power === 'coraza') p.shield = shields(g)
 }
 
 // The prize of a dare, once its stretch is behind. A power that reached its top on the way, or
@@ -756,7 +864,7 @@ function climb(g, emit, catalog) {
   const tramo = Math.min(g.offers.length - 1, Math.floor((p.y * g.offers.length) / g.height))
   if (tramo > g.tramo) {
     g.tramo = tramo
-    p.shield = rank(g, 'escudo')
+    p.shield = shields(g)
     if (g.dare && g.dare.tramo < tramo) prize(g, emit, catalog)
     unfold(g, tramo, catalog)
     emit('tramo')
@@ -920,6 +1028,11 @@ function wound(g, i, damage, emit, catalog) {
   if (fang && (g.fangs = (g.fangs || 0) + 1) >= catalog.powers.colmillo.kills[fang - 1]) {
     g.fangs = 0
     if (heal(g, 1, catalog)) emit('corazon')
+  }
+  if (rank(g, 'usura')) {
+    g.coins++
+    g.earned++
+    emit('coin')
   }
   const greed = rank(g, 'codicia')
   if (greed && (g.greed = (g.greed || 0) + 1) >= catalog.powers.codicia.kills[greed - 1]) {
@@ -1239,8 +1352,8 @@ export function step(g, input = {}, emit = () => {}, catalog = content) {
       }
     }
     if (Math.abs(item.x - p.x) > 0.81 || item.y < p.y - 0.37 || item.y > p.y + 1.65) continue
-    // With its lives full the llama leaves a heart for later.
-    if (item.heart && p.hp >= most(g, catalog)) continue
+    // With its lives full the llama leaves a heart for later. In a rage it does not want them.
+    if (item.heart && (p.hp >= most(g, catalog) || rank(g, 'furia'))) continue
     g.items.splice(i, 1)
     if (item.heart) p.hp = Math.max(p.hp, Math.min(most(g, catalog), p.hp + 1))
     else {
@@ -1275,6 +1388,15 @@ export function step(g, input = {}, emit = () => {}, catalog = content) {
     if (shot.thread === 'eye') {
       const target = nearest(g, shot.x, shot.y, 9)
       if (target) steer(shot, target, Math.hypot(shot.vx, shot.vy || 0))
+    }
+    // A boomerang turns after a while and flies back to the llama, wounding again on its way.
+    if (form?.out && (shot.age = (shot.age || 0) + pace) >= form.out) {
+      if (!shot.back) Object.assign(shot, { back: true, mark: (p.marks = (p.marks || 0) + 1), turn: Math.hypot(shot.vx, shot.vy || 0) })
+      steer(shot, { x: p.x, y: p.y + 0.8 }, shot.turn)
+      if (Math.hypot(p.x - shot.x, p.y + 0.8 - shot.y) < 0.6) {
+        g.shots.splice(i, 1)
+        continue
+      }
     }
     if (fly) fly(shot, g, pace)
     else {

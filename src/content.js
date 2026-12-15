@@ -66,20 +66,46 @@ export const content = {
     // Two that give and take: a bigger drop that flies slower, a heavier one that takes longer.
     gotaza: { max: 3, row: 8, price: 25, size: 0.4, slow: 0.88 },
     mazo: { max: 3, row: 9, price: 30, damage: 2, wait: 1.25 },
+    // And six more, each paid twice: in coins and in something the llama loses.
+    //   cristal   damage more per drop, a life more lost per hit
+    //   coraza    a shield more that recharges every stretch, but slower legs
+    //   pezunas   faster legs, but a shorter blink after a hit
+    //   usura     a coin per kill, coins lost with every hit
+    //   furia     with few lives left it fires faster and harder; the hearts of the way do not heal it
+    //   fuelle    much faster fire, until heat shots in a row overheat it and it must cool down;
+    //             holding the fire, it loses fade of heat a second
+    cristal: { max: 1, row: 10, price: 35, damage: 2, harm: 1 },
+    coraza: { max: 2, row: 11, price: 30, slow: 0.86 },
+    pezunas: { max: 2, row: 12, price: 25, speed: 1.15, blink: 0.7 },
+    usura: { max: 1, row: 13, price: 20, toll: 6 },
+    furia: { max: 1, row: 14, price: 35, lives: 2, damage: 1, haste: 0.65 },
+    fuelle: { max: 1, row: 15, price: 30, haste: 0.55, heat: 7, cool: 2.2, fade: 2.5 },
   },
   // The figures of the attack and the powers that add to each. Ranks pile up: damage per drop,
   // rate of fire, count of drops and size of each.
-  stats: { damage: ['fuerza', 'mazo'], rate: ['rayo', 'mazo'], count: ['abanico'], size: ['gotaza'] },
+  stats: { damage: ['fuerza', 'mazo', 'cristal', 'furia'], rate: ['rayo', 'mazo', 'furia', 'fuelle'], count: ['abanico'], size: ['gotaza'] },
   // Shapes of the attack. The llama carries one at most: a new one takes the place of the old.
   // Each keeps some figures and ignores the ranks bought for the rest.
   //   estallido  the drop bursts on what it hits, or at the end of its range, and wounds all around
   //   lanza      the drop flies faster and goes through enemies
   //   arco       the drop is lobbed: it climbs some four rows and falls
   forms: {
-    estallido: { row: 10, price: 45, keeps: ['damage', 'size'], wait: 1.5, radius: 1.5, range: 7 },
-    lanza: { row: 11, price: 45, keeps: ['damage', 'rate'], speed: 1.3, pierce: true },
-    arco: { row: 12, price: 45, keeps: ['damage', 'rate', 'count'], speed: 0.45, rise: 16, fall: 32 },
+    estallido: { row: 16, price: 45, keeps: ['damage', 'size'], wait: 1.5, radius: 1.5, range: 7 },
+    lanza: { row: 17, price: 45, keeps: ['damage', 'rate'], speed: 1.3, pierce: true },
+    arco: { row: 18, price: 45, keeps: ['damage', 'rate', 'count'], speed: 0.45, rise: 16, fall: 32 },
+    //   rafaga    three drops in a row, gap seconds apart, and then a long wait
+    //   bumeran   the drop goes out for out seconds and comes back to the llama, wounding on both ways
+    //   perdigon  five small drops in a spread that fly only a short way; a guardian takes one wound
+    //             from the whole spread
+    rafaga: { row: 19, price: 45, keeps: ['damage', 'count', 'size'], wait: 2.6, burst: 3, gap: 0.08 },
+    bumeran: { row: 20, price: 45, keeps: ['damage', 'size'], wait: 1.05, speed: 0.85, out: 0.4, pierce: true },
+    perdigon: { row: 21, price: 45, keeps: ['damage', 'rate'], wait: 1.05, pellets: 5, spread: 0.45, life: 0.17 },
   },
+  // What each motif of the blanket takes in exchange for what it gives.
+  //   moth   wait between shots      moon   running speed      thorn  shop prices
+  //   sun    speed of the drops      eye    blink after a hit  bell   coins lost per hit
+  //   ember  lives of a bought heart storm  seconds without fire after a hit
+  costs: { moth: 1.15, moon: 0.9, thorn: 1.2, sun: 0.85, eye: 0.6, bell: 5, ember: 1, storm: 1 },
   // Marks an enemy of a run may carry. chance is the share of enemies with one in each tower after the
   // first, up to most. From tower twice + 1 on, an enemy may carry a second one.
   //   furioso    its pause between attacks runs out haste times faster
@@ -101,16 +127,16 @@ export const content = {
   //   viento  gusts push the llama sideways while it is in the air, one way and then the other
   //   elite   the enemies of the stretch have twice the health and leave a coin each
   twists: {
-    marea: { row: 13, speed: 0.8, lead: 10, rest: 2.5, toss: 1.25 },
-    oscuro: { row: 14, sight: 5.5, least: 4 },
-    viento: { row: 15, push: 2.6, calm: 3.5, blow: 2.5, warn: 0.7 },
-    elite: { row: 16, health: 2, coins: 1 },
+    marea: { row: 22, speed: 0.8, lead: 10, rest: 2.5, toss: 1.25 },
+    oscuro: { row: 23, sight: 5.5, least: 4 },
+    viento: { row: 24, push: 2.6, calm: 3.5, blow: 2.5, warn: 0.7 },
+    elite: { row: 25, health: 2, coins: 1 },
   },
   // A dare opens some stretches: two banners, each a twist for the stretch ahead and the
   // prize for finishing it. Taking one is free and passing by is allowed. The first tower brings
   // one in a fixed stretch, later ones by chance. The prize is a rank of a power, lives or coins.
   // row is that of the icon of the coins.
-  dares: { first: 2, chance: 0.35, power: 0.6, purse: 25, row: 17 },
+  dares: { first: 2, chance: 0.35, power: 0.6, purse: 25, row: 26 },
   ember: { radius: 2, perMagnet: 0.5, cooldown: 0.3 },
   // Entry is charged only on the first visit. Stock is a separate purchase.
   shop: { start: 15, cap: 12, from: 1, entry: 5, knock: 0.4, hold: 0.6, heart: { price: 15, lives: 2, chance: 0.3 }, pact: { lives: 2, chance: 0.3 } },

@@ -548,6 +548,22 @@ body.inStage #landscape {
     gap: clamp(4px, (min(100vw, var(--room) * 0.8) - 386px) / 10, 12px);
   }
 }
+/* With the powers that give and take, a llama may carry up to seventeen slots. From the
+   thirteenth, on any board, they take two rows of nine and the strip a third line. */
+@media not all and (max-height: 540px) and (orientation: landscape) {
+  #stage:not(.editing):has(#powers li:nth-child(13)) {
+    --strip: clamp(72px, 11.1dvh, 102px);
+  }
+  #run:has(#powers li:nth-child(13)) {
+    grid-template-rows: 1fr 2fr;
+  }
+  #powers:has(li:nth-child(13)) {
+    display: grid;
+    grid-template-columns: repeat(9, max-content);
+    align-content: space-evenly;
+    gap: 0 clamp(2px, 1vw, 8px);
+  }
+}
 .board {
   width: min(100vw, var(--room) * 0.8);
   position: relative;
@@ -1334,4 +1350,42 @@ canvas {
     #health { gap: 1px }
     #health svg { width: 18px }
   }
+}
+
+/* The figures of the llama in pause: base, now and what changed. */
+#info .sheet {
+  margin: 4px 0;
+  border-bottom: 2px solid #483876;
+  padding-bottom: 4px;
+}
+#info .sheet summary {
+  cursor: pointer;
+  font-weight: bold;
+  padding: 4px 0;
+}
+#info .sheet table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85em;
+}
+#info .sheet th,
+#info .sheet td {
+  padding: 2px 4px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+#info .sheet th[scope='row'] {
+  text-align: left;
+  font-weight: normal;
+  color: #e8ddff;
+}
+#info .sheet em {
+  font-style: normal;
+  margin-left: 6px;
+}
+#info .sheet .up {
+  color: #8be975;
+}
+#info .sheet .down {
+  color: #ff8c8a;
 }
