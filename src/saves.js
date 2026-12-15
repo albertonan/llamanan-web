@@ -5,6 +5,8 @@ import { random } from './generator.js'
 
 const format = 2
 const natural = value => Number.isSafeInteger(value) && value >= 0
+// Poison and thorns take quarters of a life.
+const quarters = value => natural(value * 4)
 const point = o => Number.isFinite(o?.x) && Number.isFinite(o.y)
 const pair = span => Array.isArray(span) && span.length === 2 && span.every(Number.isFinite)
 const tileSprites = new Set(content.levels.run.tiles.map(t => t.sprite))
@@ -17,7 +19,7 @@ export function decode(raw) {
     const file = JSON.parse(raw)
     const g = file?.format === format ? file.state : file
     if (!g || g.format || g.custom || g.status !== 'playing' || !Object.hasOwn(modes,g.mode)) return null
-    if (!point(g.player) || !natural(g.player.hp) || !g.player.hp || ![g.coins,g.goal,g.kills].every(natural) ||
+    if (!point(g.player) || !quarters(g.player.hp) || !g.player.hp || ![g.coins,g.goal,g.kills].every(natural) ||
       ![g.elapsed,g.camera,g.player.vx,g.player.vy].every(Number.isFinite)) return null
     if (![g.items,g.shots,g.enemies].every(list => Array.isArray(list) && list.every(point))) return null
     if (!Array.isArray(g.floors) || !g.floors.length || !g.floors.slice(1).every(row => Array.isArray(row) && row.every(pair))) return null

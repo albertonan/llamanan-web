@@ -147,9 +147,22 @@ export const content = {
   shop: { start: 15, cap: 12, from: 1, entry: 5, knock: 0.4, hold: 0.6, heart: { price: 15, lives: 2, chance: 0.3 }, pact: { lives: 2, chance: 0.3 } },
   // What each tower after the first adds, as fractions: enemy health, lives lost per hit, speed of
   // enemy shots, health of the boss, how hard the grounds are and the prices of the shops. And the
-  // coins the boss leaves. One-hit enemies stay fragile through the second tower.
+  // coins the boss leaves. Round halves up so even small enemies grow in tower two.
   // twist: how much harsher the twists get. A tower also imposes one twist per tower beaten.
-  loops: { health: 0.34, harm: 0.5, speed: 0.1, speedMax: 1.75, boss: 0.5, ground: 0.2, price: 0.25, purse: 40, twist: 0.1 },
+  loops: { health: 0.5, harm: 0.5, speed: 0.1, speedMax: 1.75, boss: 0.5, ground: 0.2, price: 0.25, purse: 40, twist: 0.1 },
+  // What some enemy shots leave on the llama for a while. poison takes harm lives every few
+  // seconds; slow and rush change its running speed; heavy shortens its jumps; drift makes them
+  // floaty and slow (weight: share of gravity). sticky: an ember that sticks and blows up.
+  // chip: lives that a hit of that source takes instead of a whole one (or more in later towers).
+  effects: {
+    poison: { duration: 3, every: 1.5 },
+    slow: { duration: 2, speed: 0.65 },
+    rush: { duration: 2.5, speed: 1.6 },
+    heavy: { duration: 3, jump: 0.72 },
+    drift: { duration: 2, jump: 0.7, weight: 0.5 },
+    sticky: { duration: 1.4, radius: 1.8 },
+    chip: { cardo: 0.25, veneno: 0.25 },
+  },
   // What the floor of each environment does to the llama. speed: run faster on it. slide: seconds
   // to reach full speed or to stop. burn: seconds it may stand still before the floor hurts.
   // fall: share of gravity on the way down.

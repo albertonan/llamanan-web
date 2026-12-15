@@ -2,7 +2,7 @@ import { linked, excursions, celebrate, festive, roomAt, gift, canReroll, reroll
 import { platforms, tower } from './level.js'
 import { content } from './content.js'
 import { has, nearest, steer, sparks, rebound, moth } from './threads.js'
-import { brains, landing } from './enemies.js'
+import { attackArea, brains, landing } from './enemies.js'
 import { random } from './generator.js'
 import { brains as guardians } from './bosses.js'
 
@@ -37,6 +37,7 @@ function heal(g, lives, catalog) {
   const p = g.player
   const before = p.hp
   p.hp = Math.max(p.hp, Math.min(most(g, catalog), p.hp + lives))
+  if (p.hp > before) delete p.poison
   return p.hp > before
 }
 // Lives that a hit takes. A glass drop makes the llama as brittle as it.
@@ -59,7 +60,9 @@ export const stride = (g, catalog = content) => catalog.heroes[g.hero].speed * l
 // The share of it that the powers and the blanket leave.
 const legs = (g, catalog) => {
   const powers = catalog.powers || {}
-  return toll(g, 'moon', catalog) * (powers.coraza?.slow ?? 1) ** rank(g, 'coraza') * (powers.pezunas?.speed ?? 1) ** rank(g, 'pezunas')
+  const p = g.player, fx = catalog.effects || {}
+  const pace = (p?.slow > 0 ? fx.slow.speed : 1) * (p?.rush > 0 ? fx.rush.speed : 1)
+  return pace * toll(g, 'moon', catalog) * (powers.coraza?.slow ?? 1) ** rank(g, 'coraza') * (powers.pezunas?.speed ?? 1) ** rank(g, 'pezunas')
 }
 // The floor under the llama: each environment of a run has its own effect.
 function terrain(g, catalog) {
@@ -130,7 +133,7 @@ export function sheet(g, catalog = content) {
       fine: fine(g, catalog),
     }
   }
-  return { now: figures(g), bare: figures({ ...g, powers: {}, form: null, weave: g.weave && { ...g.weave, sewn: [] } }) }
+  return { now: figures(g), bare: figures({ ...g, player: { ...g.player, slow: 0, rush: 0 }, powers: {}, form: null, weave: g.weave && { ...g.weave, sewn: [] } }) }
 }
 // Figures where less is better.
 export const worse = ['harm', 'price', 'fine']
@@ -439,6 +442,22 @@ function fire(g, actor, id, dir, catalog, emit) {
   if (attack.sound) emit(attack.sound)
 }
 
+// Share of the jump that a heavy or a floaty curse leaves.
+const lift = (p, catalog) => (p.heavy > 0 ? catalog.effects.heavy.jump : 1) * (p.drift > 0 ? catalog.effects.drift.jump : 1)
+
+// A sting of poison: a quarter of a life, without blinking.
+function sting(g, emit, catalog) {
+  const p = g.player
+  p.hp = Math.max(0, p.hp - catalog.effects.chip.veneno)
+  g.hazardHit = { at: g.elapsed, source: 'veneno' }
+  emit('hit')
+  if (p.hp <= 0) {
+    g.cause = 'veneno'
+    g.status = 'dead'
+    emit('death')
+  }
+}
+
 function hurt(g, emit, catalog, source, cause = source) {
   const p = g.player
   if (p.immune > 0) return
@@ -450,7 +469,7 @@ function hurt(g, emit, catalog, source, cause = source) {
     emit('escudo')
     return
   }
-  p.hp = Math.max(0, p.hp - harm(g, catalog))
+  p.hp = Math.max(0, p.hp - (catalog.effects?.chip?.[source] ?? harm(g, catalog)))
   // A hit also costs coins with the bell or the usurer, and the captive cloud stuns the llama.
   const lost = Math.min(g.coins, fine(g, catalog))
   if (lost) {
@@ -459,7 +478,7 @@ function hurt(g, emit, catalog, source, cause = source) {
   }
   if (has(g, 'storm')) p.cooldown = Math.max(p.cooldown, catalog.costs?.storm ?? 0)
   emit('hit')
-  if (!p.hp) {
+  if (p.hp <= 0) {
     g.cause = g.boss?.type || cause || 'shot'
     g.status = 'dead'
     emit('death')
@@ -467,10 +486,11 @@ function hurt(g, emit, catalog, source, cause = source) {
 }
 
 // Test every surface crossed during descent, including fast falls through thin tiles.
-function gravity(g, actor, radius, fall = 1) {
+function gravity(g, actor, radius, fall = 1, weight = 1) {
   const oldY = actor.y
   // A floor may lighten the way down. The way up, and so the height of a jump, stays the same.
-  const pull = actor.vy <= 0 ? fall : 1
+  // A floaty curse lightens both ways.
+  const pull = (actor.vy <= 0 ? fall : 1) * weight
   actor.vy = Math.max(-27 * pull, actor.vy - 53 * pull * dt)
   actor.y += actor.vy * dt
   if (actor.vy > 0) return false
@@ -496,6 +516,20 @@ function move(g, input, emit, catalog) {
   const p = g.player
   const pose = (action) => Object.assign(p, { action, since: g.elapsed })
   p.immune -= dt
+  // Remaining times pause with the tower, including while visiting a shop.
+  for (const key of ['slow', 'rush', 'heavy', 'drift']) if (p[key] && (p[key] -= dt) <= 0) delete p[key]
+  if (p.poison) {
+    const venom = catalog.effects.poison
+    p.poison -= dt
+    // A sting of the poison ignores the blink after a hit, and shields do not stop it.
+    // A millionth of a second absorbs the rounding of the clock, so the last sting falls with the end.
+    if ((p.sting = (p.sting ?? venom.every) - dt) <= 1e-6) {
+      p.sting += venom.every
+      sting(g, emit, catalog)
+      if (g.status !== 'playing') return
+    }
+    if (p.poison <= 1e-6) delete p.poison, delete p.sting
+  }
   p.cooldown -= dt
   p.recharge -= dt
   // The air jump and the dash need a new press. A held jump stays the buffered ground jump.
@@ -510,8 +544,10 @@ function move(g, input, emit, catalog) {
   const airborne = !p.grounded
   const leap = ground || (jump && p.air < airJumps(g, hero))
   if (leap) {
+    // A real take-off shakes the live ember loose at the launch point.
+    for (const shot of g.shots) if (shot.attached) shot.attached = false
     // Any jump cuts a burst short.
-    p.vy = hero.jump
+    p.vy = hero.jump * lift(p, catalog)
     p.grace = p.buffer = p.dash = 0
     if (ground) p.action = null
     else {
@@ -555,7 +591,7 @@ function move(g, input, emit, catalog) {
   const drift = air.dir && !p.grounded && !burst ? air.dir * air.push : 0
   p.x = clamp(p.x + (p.vx + drift) * dt, 0.5, g.width - 0.5)
   const floor = terrain(g, catalog)
-  p.grounded = burst ? supported(g, p, hero.radius) : gravity(g, p, hero.radius, floor?.fall)
+  p.grounded = burst ? supported(g, p, hero.radius) : gravity(g, p, hero.radius, floor?.fall, p.drift > 0 ? catalog.effects.drift.weight : 1)
   if (airborne && p.grounded && has(g, 'bell') && !(p.bell > g.elapsed)) {
     p.bell = g.elapsed + 0.85
     pulse(g, p.x, p.y + 0.5, 'bell', linked(g, 'echo') ? 4.5 : 3.2, emit, catalog)
@@ -597,7 +633,7 @@ function move(g, input, emit, catalog) {
       const pet = moth(p, g.elapsed)
       const aim = nearest(g, pet.x, pet.y, 9)
       if (aim) {
-        const shot = { ...pet, type: 'drop', enemy: false, thread: 'moth', ttl: 0.85, damage: attack.damage }
+        const shot = { ...pet, type: 'drop', enemy: false, thread: 'moth', ttl: 0.85, damage: 1 }
         steer(shot, aim, 15)
         g.shots.push(shot)
         p.moth = g.elapsed + (linked(g, 'pollen') ? 0.5 : 0.85)
@@ -1043,8 +1079,11 @@ function visit(g, input, emit, catalog) {
   }
 }
 
-// An enemy takes damage. True when it falls.
-function wound(g, i, damage, emit, catalog) {
+// A persistent identity survives changes to the enemy list and JSON round trips.
+const actorId = (g, e) => e.id ??= (g.lastActor = (g.lastActor || 0) + 1)
+
+// Collateral hits can interrupt an attack but never trigger retaliation or player rewards.
+function wound(g, i, damage, emit, catalog, collateral = false) {
   const p = g.player
   const e = g.enemies[i]
   if (e.faded) return false
@@ -1060,9 +1099,9 @@ function wound(g, i, damage, emit, catalog) {
     }
     e.hit = 0.18
     e.mend = 0
-    if (marked(e, 'espinoso')) {
+    if (!collateral && marked(e, 'espinoso')) {
       const def = catalog.mods.espinoso
-      const spine = { type: def.shot, enemy: true, x: e.x, y: e.y + 0.8, ttl: 1.6 }
+      const spine = { type: def.shot, enemy: true, owner: actorId(g, e), x: e.x, y: e.y + 0.8, ttl: 1.6 }
       steer(spine, { x: p.x, y: p.y + 0.7 }, def.speed)
       g.shots.push(spine)
     }
@@ -1070,12 +1109,16 @@ function wound(g, i, damage, emit, catalog) {
     return false
   }
   g.enemies.splice(i, 1)
-  g.kills++
   if (g.offers) {
     g.fallen = (g.fallen || []).filter((v) => g.elapsed - v.at < 0.4)
     g.fallen.push({ x: e.x, y: e.y + 0.7, at: g.elapsed, type: e.type })
-    if (has(g, 'thorn')) sparks(g, e.x, e.y + 0.7, 'thorn', 6, 12)
   }
+  if (collateral) {
+    emit('estallido')
+    return true
+  }
+  g.kills++
+  if (has(g, 'thorn')) sparks(g, e.x, e.y + 0.7, 'thorn', 6, 12)
   emit('kill')
   const fang = rank(g, 'colmillo')
   if (fang && (g.fangs = (g.fangs || 0) + 1) >= catalog.powers.colmillo.kills[fang - 1]) {
@@ -1112,14 +1155,16 @@ function wound(g, i, damage, emit, catalog) {
 
 // A burst wounds every enemy around it, whatever shell or shield it hides behind.
 function blast(g, shot, emit, catalog) {
-  const r = catalog.forms[shot.form].radius * (shot.size || 1)
+  const r = shot.enemy ? catalog.effects.sticky.radius : catalog.forms[shot.form].radius * (shot.size || 1)
   g.blasts = (g.blasts || []).filter((old) => g.elapsed - old.at < 0.5)
   g.blasts.push({ x: shot.x, y: shot.y, r, at: g.elapsed })
   for (let i = g.enemies.length - 1; i >= 0; i--) {
     const e = g.enemies[i]
+    if (shot.owner && e.id === shot.owner) continue
     const def = catalog.enemies[e.type]
-    if (Math.hypot(e.x - shot.x, e.y + def.height / 2 - shot.y) <= r + def.hitWidth) wound(g, i, shot.damage || 1, emit, catalog)
+    if (Math.hypot(e.x - shot.x, e.y + def.height / 2 - shot.y) <= r + def.hitWidth) wound(g, i, shot.damage || 1, emit, catalog, shot.enemy)
   }
+  if (shot.enemy && Math.hypot(g.player.x - shot.x, g.player.y + 0.68 - shot.y) <= r) hurt(g, emit, catalog, 'ascua')
   emit('estallido')
 }
 
@@ -1172,8 +1217,7 @@ function aimTurn(e, g, def, emit, catalog) {
   } else e.x = clamp(e.x + e.dir * def.speed * dt, e.min, e.max)
 }
 
-// A pair of enemies winds a red thread across the climb. The two knots stay
-// where they were telegraphed. Defeating either partner breaks the thread.
+// Two enemies pin a short tripwire at the llama's position, never at each other.
 function stitch(g, emit, catalog) {
   const p = g.player
   if (g.stitch) {
@@ -1196,13 +1240,13 @@ function stitch(g, emit, catalog) {
   const nearby = g.enemies.filter(e => e.y >= p.y - 1 && e.y < g.camera + 14.5 && e.y > g.camera &&
     zone(g, e.y) === g.tramo && e.y > g.offers[g.tramo].y + 3)
   for (const first of nearby) {
-    if (first.y > p.y + 4.5) continue
-    const second = nearby.find(e => e.y - first.y >= 2 && e.y - first.y <= 6 && Math.abs(e.x - first.x) >= 3)
+    if (first.y > p.y + 1) continue
+    const second = nearby.find(e => e.y - first.y >= 2 && e.y - first.y <= 6 && Math.abs(e.x - first.x) >= 3 && (first.x - p.x) * (e.x - p.x) <= 0)
     if (!second) continue
     first.knot = 1
     second.knot = 2
-    const knot = e => ({ x: e.x, y: e.y + 0.75 })
-    g.stitch = { a: knot(first), b: knot(second), at: g.elapsed }
+    const y = p.y + 0.68
+    g.stitch = { a: { x: Math.max(0, p.x - 1.5), y }, b: { x: Math.min(g.width, p.x + 1.5), y }, at: g.elapsed }
     emit('picado')
     break
   }
@@ -1210,6 +1254,7 @@ function stitch(g, emit, catalog) {
 
 function guards(g, emit, catalog) {
   const p = g.player
+  const strikes = []
   // What an enemy brain may do besides moving its own actor.
   let active
   const api = {
@@ -1225,6 +1270,7 @@ function guards(g, emit, catalog) {
     const move = hook(def, 'move')
     if (e.hit > 0) e.hit -= dt
     const aimed = g.offers && def.aimed
+    const first = g.shots.length
     if (aimed) aimTurn(e, g, def, emit, catalog)
     else if (move) move(e, g, dt, api)
     else e.x = clamp(e.x + e.dir * def.speed * dt, e.min, e.max)
@@ -1242,7 +1288,12 @@ function guards(g, emit, catalog) {
         e.aim = 0
       }
     }
+    for (let i = first; i < g.shots.length; i++) g.shots[i].owner = actorId(g, e)
+    const area = attackArea(e, g, def)
+    if (area) strikes.push({ e, area })
+    else if (e.struckIds) delete e.struckIds
     const dx = p.x - e.x
+    if (e.tongue > 0 && area(p.x, p.y + 0.68)) hurt(g, emit, catalog, null, e.type)
     if (Math.abs(p.y - e.y) > def.reach) continue
     // A faded soul passes through the llama.
     if (Math.abs(dx) < def.contact && !e.faded) hurt(g, emit, catalog, null, e.type)
@@ -1250,6 +1301,16 @@ function guards(g, emit, catalog) {
       e.delay = catalog.attacks[def.attack].cooldown
       e.aim = def.windup || dt
       e.facing = e.dir
+    }
+  }
+  // Resolve after movement so a casualty cannot make us skip the next actor.
+  for (const { e, area } of strikes) {
+    for (let i = g.enemies.length - 1; i >= 0; i--) {
+      const other = g.enemies[i]
+      if (other === e || other.faded || e.struckIds?.includes(other.id)) continue
+      if (!area(other.x, other.y + catalog.enemies[other.type].height / 2)) continue
+      ;(e.struckIds ??= []).push(actorId(g, other))
+      wound(g, i, 1, emit, catalog, true)
     }
   }
 }
@@ -1301,18 +1362,35 @@ function bossTurn(g, emit, catalog) {
   }
 }
 
+function hitPlayer(g, shot, emit, catalog) {
+  const p = g.player
+  const effect = !shot.burning && catalog.attacks[shot.type]?.effect
+  if (p.immune > 0) return true
+  if (effect === 'sticky' && !p.shield) {
+    Object.assign(shot, { attached: true, fuse: catalog.effects.sticky.duration, vx: 0, vy: 0, x: p.x, y: p.y + 0.68 })
+    emit('concha')
+    return false
+  }
+  if (effect && !p.shield) {
+    p[effect] = catalog.effects[effect].duration
+    if (effect === 'poison') p.sting = catalog.effects.poison.every
+  }
+  hurt(g, emit, catalog, shot.thread === 'thorn' ? 'cardo' : null, shot.type)
+  return true
+}
+
 function impact(g, shot, emit, catalog) {
   const hero = catalog.heroes[g.hero]
   const { player: p, boss: b } = g
   const { x, y, vx } = shot
   if (x < -0.5 || x > g.width + 0.5 || y < -1 || y > g.height + 16) return true
-  if (shot.enemy) {
-    if (Math.abs(x - p.x) < hero.hitWidth && y >= p.y && y < p.y + hero.height) {
-      hurt(g, emit, catalog, null, shot.type)
-      return true
-    }
-    return false
-  }
+  // The thorns of the holy thistle hurt the llama too, but only a quarter of a life.
+  const thorn = shot.thread === 'thorn'
+  if ((shot.enemy || thorn) && Math.abs(x - p.x) < (thorn ? 0.45 : hero.hitWidth) && y >= p.y && y < p.y + hero.height)
+    return hitPlayer(g, shot, emit, catalog)
+  if (shot.enemy && b) return false
+  // Aiming up should clear the visible ledges, never the next two screens.
+  if (g.offers && !shot.enemy && !b && y > g.camera + 16) return true
   const form = catalog.forms?.[shot.form]
   // A bigger drop reaches farther on every side.
   const grow = ((shot.size || 1) - 1) / 2
@@ -1349,6 +1427,7 @@ function impact(g, shot, emit, catalog) {
   }
   // The box may sit behind the center of the drawing or above the base of its cell.
   const i = g.enemies.findIndex((e) => {
+    if (shot.owner && e.id === shot.owner) return false
     // A lance wounds each enemy once on its way through.
     if (shot.mark && e.mark === shot.mark) return false
     if (e.faded) return false
@@ -1358,15 +1437,31 @@ function impact(g, shot, emit, catalog) {
   })
   if (i === -1) return false
   const e = g.enemies[i]
-  if (has(g, 'storm') && shot.thread !== 'storm' && !shot.chained) {
+  if (shot.enemy) {
+    if (hook(catalog.enemies[e.type], 'blocks')?.(e, shot, g)) emit('blocked')
+    else wound(g, i, 1, emit, catalog, true)
+    return true
+  }
+  // Keep the hit history on live siblings, so overlapping volleys and saves work alike.
+  let damage = shot.damage || 1
+  if (shot.volley) {
+    const id = actorId(g, e)
+    if (shot.victims?.includes(id)) {
+      if (!form?.pellets || shot.bonus?.includes(id)) return true
+      damage = 1
+      for (const s of g.shots) if (s.volley === shot.volley) (s.bonus ??= []).push(id)
+    } else {
+      for (const s of g.shots) if (s.volley === shot.volley) (s.victims ??= []).push(id)
+    }
+  }
+  if (has(g, 'storm') && (!shot.thread || ['eye','sun'].includes(shot.thread)) && !shot.chained) {
     const target = nearest(g, x, y, 6, 0, e)
     if (target) {
-      shot.chained = true
-      const arc = { type: 'drop', enemy: false, thread: 'storm', x, y, ttl: 0.35, damage: shot.damage || 1 }
+      if (shot.volley) {
+        for (const s of g.shots) if (s.volley === shot.volley) s.chained = true
+      } else shot.chained = true
+      const arc = { type: 'drop', enemy: false, thread: 'storm', x: p.x, y: p.y + 1, ttl: 0.65, damage: 1, owner: actorId(g, e) }
       steer(arc, target, 26)
-      // Start beyond the first victim so the arc cannot be swallowed by it.
-      arc.x += arc.vx * 0.055
-      arc.y += arc.vy * 0.055
       g.shots.push(arc)
     }
   }
@@ -1379,7 +1474,7 @@ function impact(g, shot, emit, catalog) {
     return true
   }
   if (form?.pierce) e.mark = shot.mark
-  wound(g, i, shot.damage || 1, emit, catalog)
+  wound(g, i, damage, emit, catalog)
   return !form?.pierce
 }
 
@@ -1412,7 +1507,7 @@ export function step(g, input = {}, emit = () => {}, catalog = content) {
     // With its lives full the llama leaves a heart for later. In a rage it does not want them.
     if (item.heart && !canPickHeart(g, catalog)) continue
     g.items.splice(i, 1)
-    if (item.heart) p.hp = Math.max(p.hp, Math.min(most(g, catalog), p.hp + 1))
+    if (item.heart) heal(g, 1, catalog)
     else {
       const amount = festive(g, 'gold') ? 2 : 1
       g.coins += amount
@@ -1444,6 +1539,15 @@ export function step(g, input = {}, emit = () => {}, catalog = content) {
     // Enemy shots fly faster in later towers.
     if (shot.enemy && festive(g, 'snow') && Math.hypot(shot.x - p.x, shot.y - p.y - 0.7) < 2) {
       g.shots.splice(i, 1)
+      continue
+    }
+    if (shot.fuse !== undefined) {
+      if (shot.attached) Object.assign(shot, { x: p.x, y: p.y + 0.68 })
+      if ((shot.fuse -= dt) <= 0) {
+        blast(g, shot, emit, catalog)
+        g.shots.splice(i, 1)
+        if (g.status !== 'playing') return
+      }
       continue
     }
     const pace = shot.enemy ? dt * quick(g, catalog) : dt

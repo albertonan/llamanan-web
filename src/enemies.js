@@ -427,17 +427,32 @@ export const attacks = {
     brain: 'orb',
     drift: 2,
     aim: 0.7,
+    effect: 'heavy',
   },
   // Spines fly straight. Embers are lobbed and burn where they land. The cold flame runs along a ledge.
   espina: { sprite: 'espina', frames: 2, fps: 10, speed: 6, offset: 0, cooldown: 2.6, pattern: [[0.8]] },
-  ascua: { sprite: 'ascua', frames: 4, fps: 12, speed: 0, offset: 0.3, cooldown: 2.8, pattern: [[1.5]], brain: 'ember', gravity: 18, burn: 1.8 },
-  escupida: { sprite: 'escupida', frames: 2, fps: 10, speed: 7, offset: 0.7, cooldown: 2.4, pattern: [[0.95]] },
-  polvo: { sprite: 'polvo', frames: 2, fps: 6, speed: 0, offset: 0, cooldown: 2.4, pattern: [[0.2]], brain: 'drift', fall: 2.4, sway: 0.8, trail: false },
-  llamafria: { sprite: 'llamafria', frames: 4, fps: 12, speed: 4.5, offset: 0.5, cooldown: 3, pattern: [[0.35]], brain: 'creep', trail: false },
+  ascua: { sprite: 'ascua', frames: 4, fps: 12, speed: 0, offset: 0.3, cooldown: 2.8, pattern: [[1.5]], brain: 'ember', gravity: 18, burn: 1.8, effect: 'sticky' },
+  escupida: { sprite: 'escupida', frames: 2, fps: 10, speed: 7, offset: 0.7, cooldown: 2.4, pattern: [[0.95]], effect: 'poison' },
+  polvo: { sprite: 'polvo', frames: 2, fps: 6, speed: 0, offset: 0, cooldown: 2.4, pattern: [[0.2]], brain: 'drift', fall: 2.4, sway: 0.8, trail: false, effect: 'drift' },
+  llamafria: { sprite: 'llamafria', frames: 4, fps: 12, speed: 4.5, offset: 0.5, cooldown: 3, pattern: [[0.35]], brain: 'creep', trail: false, effect: 'slow' },
 }
 
 // Frames of its action clip that an actor has played, counted as render.js does.
 const played = (e, g) => (g.elapsed - (e.since || 0)) * fps
+
+// Shapes of active attacks. Passing through a neighbour on patrol is harmless.
+export function attackArea(e, g, def) {
+  if (e.column) return (x, y) => Math.abs(x - e.column.x) < 0.65 && Math.abs(y - e.column.y) < 3.8
+  if (e.bolt?.live) return (x, y) => Math.abs(x - e.bolt.x) < def.width && y > e.bolt.bottom && y < e.bolt.top
+  if (e.ring > 0) return (x, y) => Math.abs(Math.hypot(x - e.x, y - e.y - 0.9) - e.ring) < def.band
+  if (e.spores) return (x, y) => Math.hypot(x - e.x, y - e.y - 1) < def.cloud
+  if (e.tongue > 0) return (x, y) => (x - e.x) * e.dir > 0 && Math.abs(x - e.x) < e.tongue && Math.abs(y - e.y - 0.65) < 0.65
+  if ((e.rush && !e.dazed) || e.dash || e.phase === 'stoop' || e.phase === 'fall' ||
+      (e.action === 'dive' && played(e, g) >= (e.cut ? 3 : def.warn)) ||
+      (e.action === 'hop' && e.y > e.home) || (e.action === 'leap' && e.leap)) {
+    return (x, y) => Math.abs(x - e.x) < def.contact + 0.2 && Math.abs(y - e.y - 0.7) < def.reach
+  }
+}
 
 function begin(e, g, action) {
   e.action = action

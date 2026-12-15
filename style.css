@@ -600,6 +600,10 @@ canvas {
 #health svg {
   width: 25px;
 }
+/* A heart cut by poison or thorns keeps only the share that is left, from the left. */
+#health svg.part {
+  clip-path: inset(0 calc((1 - var(--part)) * 100%) 0 0);
+}
 /* Lives at the ceiling of a run: the count turns gold. */
 #health[data-full="true"] {
   color: var(--yellow);

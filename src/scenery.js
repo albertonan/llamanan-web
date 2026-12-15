@@ -3,13 +3,13 @@
 import { random } from './generator.js'
 
 const W = 672, H = 320, centre = W / 2
-const night = ['#100e29','#19143b','#241b51','#322461','#453076','#623b89','#894b91','#b95d87','#ea817f','#ffb47d','#ffdc99']
+const night = ['#131a24','#1c2533','#263346','#303e55','#3e4e68','#4b5c79','#596783','#6f7ea7','#deb08b','#f1c58b','#f4d7a4']
 const themes = {
-  jardin:    ['#10182e','#192942','#254255','#316065','#639175','#ffc57b'],
-  pasarela:  ['#17112c','#28193f','#422757','#663655','#a3555a','#ffb265'],
-  glaciar:   ['#121637','#1c2954','#2a4275','#426399','#6798bd','#a9e3ed'],
-  caldera:   ['#1e1029','#321630','#56213a','#8e3340','#d45044','#ffa34e'],
-  santuario: ['#160e31','#291849','#402464','#653898','#9c69bd','#ffcd8b'],
+  jardin:    ['#151a29','#202a3b','#2d404d','#39595d','#6a8a77','#f0c88a'],
+  pasarela:  ['#161d27','#212937','#313b4d','#40485c','#9a775e','#eebd76'],
+  glaciar:   ['#192330','#252e4b','#364669','#50668b','#7596af','#b4dbe2'],
+  caldera:   ['#151a24','#1c212c','#2c344b','#84593d','#c48854','#ecb261'],
+  santuario: ['#151d2a','#222d3f','#313f57','#4b6085','#7a8cac','#f2cf98'],
 }
 const cache = new Map()
 function layer(key, height, paint) {
@@ -37,7 +37,7 @@ function oval(c, color, x, y, a, b = a) {
 function star(c, x, y, color, r) {
   box(c,color,x-r,y,2*r+1)
   box(c,color,x,y-r,1,2*r+1)
-  box(c,'#fff0bf',x,y)
+  box(c,'#f8e8c6',x,y)
 }
 function crescent(c, x, y, radius) {
   // Leave the cutout transparent so bands of sky remain continuous.
@@ -46,7 +46,7 @@ function crescent(c, x, y, radius) {
     const w=Math.round(Math.sqrt(radius**2-j*j))
     const inner=(radius-1)**2-(j+shift)**2
     const end=inner<0 ? w : Math.min(w,shift-Math.round(Math.sqrt(inner)))
-    if (end>=-w) box(c,'#ffdea6',x-w,y+j,end+w+1)
+    if (end>=-w) box(c,'#f5dcb0',x-w,y+j,end+w+1)
   }
 }
 function cloud(c, x, y, size, colors, rnd) {
@@ -77,49 +77,48 @@ function heavens(c, seed, boss) {
   }
   for (let i = 0; i < 1150; i++) {
     const x = rnd()*W, y = rnd()*451
-    if (i % 41 === 0) star(c,x,y,'#b495df', i%3+1)
-    else box(c, ['#615593','#9286ba','#ba9ace'][i%3],x,y)
+    if (i % 131 === 0) star(c,x,y,'#a4b4d0', i%3+1)
+    else box(c, ['#617087','#909db0','#a4afc4'][i%3],x,y)
   }
   // An arc of closely spaced stars, with dark pockets between the clusters.
-  for (let i=0; i<2700; i++) {
+  for (let i=0; i<1500; i++) {
     const x = rnd()*W
     const y = 192 - x*.2 + (rnd()+rnd()+rnd()-1.5)*50 + Math.sin(x*.05)*9
-    box(c, ['#36266b','#4a3379','#70509b'][i%3], x,y)
+    box(c, ['#34445d','#41516b','#5f708c'][i%3], x,y)
   }
   const x = centre + (seed % 2 ? 52 : -52)
-  oval(c, '#ffb47d',x,508,38)
-  oval(c, '#ffdc99',x,508,33)
-  oval(c, '#fff3c4',x,508,28)
-  for (let j=0; j<6; j++) box(c, night[8 + Math.floor(j/3)], x-37+j*4,508+j*5,72-3*j,1+j%2)
+  oval(c, '#f1c58b',x,508,38)
+  oval(c, '#f4d7a4',x,508,33)
+  oval(c, '#f9eaca',x,508,28)
   const mx = centre + (boss ? 0 : -22), my = boss ? 126 : 116
-  const gold = boss ? ['#ff795d','#72d9ff','#dd8afa','#68f3c3'][seed % 4] : '#f3b26e'
+  const gold = boss ? ['#edad6f','#89cfe8','#a0b7e4','#7eddbc'][seed % 4] : '#e4ba7d'
   for (let j=0;j<110;j++) {
     const a = rnd()*Math.PI*2, r=47+rnd()*14
-    box(c, '#65335d', mx+Math.cos(a)*r, my+Math.sin(a)*r, 2, 2)
+    box(c, '#3d465b', mx+Math.cos(a)*r, my+Math.sin(a)*r, 2, 2)
   }
-  for (const [color,r] of [['#7c395b',48],[gold,45],['#ffe2a1',42],['#23143c',40],['#100e29',38]]) oval(c,color,mx,my,r)
+  for (const [color,r] of [['#46516f',48],[gold,45],['#f5dbab',42],['#1c2534',40],['#131a24',38]]) oval(c,color,mx,my,r)
   for (const d of [-1,1]) {
     const rim = mx+d*43
     box(c, gold, rim - 12,my,25)
-    star(c,rim,my,'#ffecb2',4)
+    star(c,rim,my,'#f7e3ba',4)
     if (boss) {
       // The guardian's seal is edged like a woven diamond.
       for (let j=-33; j<=33; j++) {
         const w = 67-Math.abs(j)
-        box(c,'#804868',mx+d*w,my+j,2)
+        box(c,'#535c75',mx+d*w,my+j,2)
         if (!(j%4)) box(c,gold,mx+d*(w+6),my+j)
-        box(c,'#804868',mx+j,my+d*w,1,2)
+        box(c,'#535c75',mx+j,my+d*w,1,2)
       }
       star(c,mx,my+d*67,gold,5)
       star(c,mx+d*67,my,gold,5)
       for (let j=0;j<3;j++) {
         const x=mx+d*(92+22*j)
-        spire(c,x,321,58+14*j,9,['#171230','#241745','#402461','#653898','#9c69bd','#ad638d'],rnd)
+        spire(c,x,321,58+14*j,9,['#181f2a','#202b3c','#303e55','#4b6085','#7a8cac','#727e9e'],rnd)
       }
     }
   }
-  if (boss) for(let j=0;j<12;j++) cloud(c,rnd()*W,270+rnd()*54,13+rnd()*13,['#322461','#241b51','#19143b'],rnd)
-  for (let i=0;i<16;i++) cloud(c,rnd()*W,443+rnd()*102,6+rnd()*12,['#f9a588','#ba6085','#914f88'],rnd)
+  if (boss) for(let j=0;j<12;j++) cloud(c,rnd()*W,270+rnd()*54,13+rnd()*13,['#303e55','#263346','#1c2533'],rnd)
+  for (let i=0;i<16;i++) cloud(c,rnd()*W,443+rnd()*102,6+rnd()*12,['#edc294','#7280a8','#5c6884'],rnd)
 }
 function pine(c, x, y, h, color) {
   box(c,color,x-1,y-h,2,h)
@@ -164,8 +163,8 @@ function spire(c,x,y,h,w,p,rnd) {
 }
 function valley(c,seed) {
   const rnd=random(seed+47)
-  mountain(c,rnd,248,'#87497d','#ae5b85','#ffd594')
-  mountain(c,rnd,296,'#553976','#734684','#c988a3')
+  mountain(c,rnd,248,'#55607b','#6c799d','#f3d4a0')
+  mountain(c,rnd,296,'#45536a','#525f78','#959fbc')
   for(let i=0;i<5;i++) {
     const x=70+i*147
     spire(c,x,292,85+Math.floor(rnd()*44),13,themes.pasarela,rnd)
@@ -173,9 +172,9 @@ function valley(c,seed) {
   }
   for(let x=0;x<W;x+=3) {
     const y=276+Math.round(Math.sin(x*.04)*16)
-    box(c,'#28204b',x,y,3,80)
-    pine(c,x,y+5,10+rnd()*29,'#28204b')
-    pine(c,x,328,16+rnd()*46,'#16142f')
+    box(c,'#293342',x,y,3,80)
+    pine(c,x,y+5,10+rnd()*29,'#293342')
+    pine(c,x,328,16+rnd()*46,'#19202a')
   }
 }
 
@@ -186,21 +185,21 @@ export function titleValley(canvas) {
   const c=canvas.getContext('2d'), rnd=random(791)
   c.drawImage(layer('title',710,p=>heavens(p,791,false)),0,-334)
   crescent(c,119,61,21)
-  star(c,143,66,'#ffe398',3)
-  for(let i=0;i<12;i++) cloud(c,rnd()*W,88+rnd()*65,5+rnd()*9,['#e08491','#93498e','#743988'],rnd)
-  mountain(c,rnd,224,'#ac527f','#de7984','#ffcb88')
-  mountain(c,rnd,249,'#683f81','#8c4f8b','#e07886')
+  star(c,143,66,'#f4d8a3',3)
+  for(let i=0;i<12;i++) cloud(c,rnd()*W,88+rnd()*65,5+rnd()*9,['#d6ab8e','#586584','#495978'],rnd)
+  mountain(c,rnd,224,'#64729a','#d3a484','#f2ce95')
+  mountain(c,rnd,249,'#4c5a74','#5b6780','#d5a483')
   // Reflected strips of the sunset, interrupted by wooded banks.
   for(let y=214;y<H;y++) {
     box(c,night[Math.max(2,7-Math.floor((y-214)/20))],0,y,W)
     const x=centre+50+Math.sin(y*.08)*30
-    for(let i=0;i<8;i++) box(c,i%2 ? '#f6997d':'#ce677e',x+(rnd()-.5)*(y-120),y,1+rnd()*21)
+    for(let i=0;i<8;i++) box(c,i%2 ? '#e9bb8a':'#c39072',x+(rnd()-.5)*(y-120),y,1+rnd()*21)
     for(const d of [-1,1]) {
       const bank=x+d*(y-188+Math.sin(y*.12)*14+rnd()*4)
-      box(c,y>258?'#261946':'#422660',d<0?0:bank,y,d<0?bank:W-bank)
+      box(c,y>258?'#222c3d':'#323e54',d<0?0:bank,y,d<0?bank:W-bank)
     }
   }
-  const castle=['#271840','#442358','#763968','#934874','#ff9860','#ffd27b']
+  const castle=['#202938','#2e394d','#45506a','#576384','#eeb571','#f0cb8a']
   for(const [x,h,w] of [[505,76,15],[557,113,14],[597,63,14],[533,100,19],[507,51,13],[565,66,19],[587,36,9]]) {
     spire(c,x,226,h,w,castle,rnd)
   }
@@ -208,33 +207,33 @@ export function titleValley(canvas) {
     for(let i=0;i<115;i++) {
       const x=d<0?i*3:W-i*2.35
       const y=219+i*.4+11*Math.sin(i*.14)
-      box(c,'#251637',x,y,4,110)
-      pine(c,x,y,15+Math.floor(rnd()*30),'#251637')
+      box(c,'#1d2430',x,y,4,110)
+      pine(c,x,y,15+Math.floor(rnd()*30),'#1d2430')
     }
     for(let i=0;i<45;i++) {
       const x=d<0?7*i:W-i*5
       const y=271+i*1.6
-      box(c,'#140f2a',x,y-3,8,90)
-      pine(c,x,y,20+Math.floor(rnd()*62),'#140f2a')
+      box(c,'#141b25',x,y-3,8,90)
+      pine(c,x,y,20+Math.floor(rnd()*62),'#141b25')
     }
   }
   for(let i=0;i<14;i++) {
     const x=i*16, y=236
-    box(c,'#160f2d',x,y,16,85)
-    box(c,'#382052',x,y,15,12+rnd()*38)
-    box(c,'#5a3570',x,y,5,8+rnd()*13)
-    box(c,'#994872',x,y,16,6)
-    box(c,'#ea876a',x,y,16,2)
+    box(c,'#151c27',x,y,16,85)
+    box(c,'#2a3548',x,y,15,12+rnd()*38)
+    box(c,'#414d64',x,y,5,8+rnd()*13)
+    box(c,'#586589',x,y,16,6)
+    box(c,'#dcab78',x,y,16,2)
     if(i>6 && i<11) continue
-    for(let j=0;j<7;j++) box(c,j%2?'#bc5974':'#ffb37a',x+rnd()*15,y-rnd()*4,2,4)
+    for(let j=0;j<7;j++) box(c,j%2?'#6d7ba8':'#f0c489',x+rnd()*15,y-rnd()*4,2,4)
     if(i%2) {
       const length = 6+Math.floor(rnd()*16)
       for(let j=0;j<length;j++) {
         const u=x+Math.sin(j*.68+i)*3
-        box(c,'#693770',u,y+3*j,3,4)
-        if(j%2) box(c,j%3?'#ac5382':'#ea876a',u-2+j%4,y+3*j,5,2)
+        box(c,'#424e65',u,y+3*j,3,4)
+        if(j%2) box(c,j%3?'#65739a':'#dcab78',u-2+j%4,y+3*j,5,2)
       }
-      star(c,x,y-5,'#ffdf89',2)
+      star(c,x,y-5,'#f2d396',2)
     }
   }
 }
@@ -374,7 +373,7 @@ export function vista(ctx,g) {
   const t=g.elapsed
   for(let i=0;i<28;i++) {
     const x=(i*79+seed)%W, y=(i*61+seed)%410-skyY
-    if(y>=0 && Math.sin(t*2+i)>.75) star(c,x,y,'#ac89c2',1)
+    if(y>=0 && Math.sin(t*2+i)>.75) star(c,x,y,'#94a0b7',1)
   }
   if(lift<.45) c.drawImage(layer('valley'+seed,H,p=>valley(p,seed)),Math.round(-dx*.5),Math.round(lift*510+dy*.5))
   if (lift > .55) {
@@ -382,7 +381,7 @@ export function vista(ctx,g) {
     if (tick < 1.5) {
       const px=centre+108-tick*160, py=32+tick*72
       for(let j=0;j<16;j++) box(c,night[8-Math.floor(j*.4)],px+j*2,py-j,2,1)
-      star(c,px,py,'#f6d893',2)
+      star(c,px,py,'#ebd09e',2)
     }
   }
   const name=g.grounds[g.tramo]
@@ -415,5 +414,5 @@ export function vista(ctx,g) {
     }
   }
   ctx.drawImage(c.canvas,centre-128,0,256,H,0,0,256,H)
-  box(ctx,g.boss ? '#110e2c26' : '#110e2c55',0,0,256,H)
+  box(ctx,g.boss ? '#141b2626' : '#141b2655',0,0,256,H)
 }

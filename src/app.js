@@ -342,20 +342,27 @@ function reach(g) {
   data.stats.best = g.loop + 1
   persist()
 }
+// A count of lives, with its quarters written as the language writes them.
+const lives = (n) => n.toLocaleString(data.lang === 'en' ? 'en' : 'es', { maximumFractionDigits: 2 })
 function hud() {
   const hp = game.player.hp
   const shields = (content.powers?.escudo && game.player.shield) || 0
   // Ready shields sit after the hearts. Beyond five icons in all, both turn into counts.
-  const few = hp + shields <= 5
+  // Poison and thorns take quarters: the last heart shows what is left of it.
+  const whole = Math.floor(hp)
+  const part = hp - whole
+  const few = Math.ceil(hp) + shields <= 5
   $('health').innerHTML =
-    (few ? icon('heart').repeat(hp) : icon('heart') + '×' + hp) +
+    (few
+      ? icon('heart').repeat(whole) + (part ? '<svg aria-hidden="true" class="part" style="--part:' + part + '"><use href="#heart"/></svg>' : '')
+      : icon('heart') + '×' + lives(hp)) +
     (few || shields < 2 ? badge('escudo').repeat(shields) : badge('escudo') + '×' + shields)
   // At the ceiling of a run the hearts say so: the hearts of the tower stay where they are.
   const full = hp >= most(game)
   $('health').setAttribute('data-full', full)
   $('health').setAttribute(
     'aria-label',
-    count(hp, t.lives) + (full ? ', ' + t.full : '') + (shields ? ', ' + count(shields, t.shields) : ''),
+    lives(hp) + ' ' + form(hp, t.lives) + (full ? ', ' + t.full : '') + (shields ? ', ' + count(shields, t.shields) : ''),
   )
   $('score').innerHTML = '<i></i>' + wallet(game)
   $('score').setAttribute('aria-label', t.coin + ': ' + wallet(game))

@@ -64,15 +64,17 @@ export function steer(shot, target, speed) {
 }
 
 export function sparks(g, x, y, key, count, speed, damage = 1) {
+  // Leave a gap towards the llama at the instant of the kill, so the burst reads as its own.
+  const gap = Math.atan2(g.player.y + 0.68 - y, g.player.x - x)
   for (let i = 0; i < count; i++) {
-    const a = i * Math.PI * 2 / count + Math.PI / 2
+    const a = gap + (i + 0.5) * Math.PI * 2 / count
     g.shots.push({ type: 'drop', enemy: false, thread: key, x, y, vx: speed * Math.cos(a), vy: speed * Math.sin(a), damage, ttl: 0.55 })
   }
 }
 
-// Secondary drops can bounce and inherit the blanket's fire, but never multiply on their own.
+// Only the llama's own discharge can seek a second target.
 export function rebound(g, shot) {
-  if (shot.enemy || shot.bounced || !has(g, 'sun') || (shot.x > 0 && shot.x < g.width)) return
+  if (shot.enemy || (shot.thread && shot.thread !== 'eye') || shot.bounced || !has(g, 'sun') || (shot.x > 0 && shot.x < g.width)) return
   shot.x = shot.x <= 0 ? 0 : g.width
   shot.bounced = true
   const speed = Math.hypot(shot.vx, shot.vy || 0)

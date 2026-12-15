@@ -220,6 +220,33 @@ function ring(ctx, x, y, r, color, size = 2, n = 48) {
   }
 }
 
+// What a curse looks like over the llama: a skull for poison, a snail-like arrow for slowness,
+// a double arrow for haste, an anvil for heavy jumps and a feather for floaty ones.
+const glyphs = {
+  poison: ['#b7fa58', ['01110','11111','10101','11111','01010']],
+  slow: ['#9adfff', ['00100','01100','11111','01100','00100']],
+  rush: ['#ffb347', ['10100','01010','00101','01010','10100']],
+  heavy: ['#c9a0ff', ['11111','01110','00100','01110','11111']],
+  drift: ['#ffe9a8', ['00011','00110','01100','11000','10000']],
+}
+// Small pixel glyphs with a shrinking time bar just above the llama.
+function ailments(ctx, p, x, y, catalog) {
+  const active = Object.keys(glyphs).filter(key => p[key] > 0)
+  let left = Math.max(1, Math.min(255 - active.length * 15, x - active.length * 7))
+  const top = Math.max(1, y - 47)
+  for (const key of active) {
+    const [color, glyph] = glyphs[key]
+    ctx.fillStyle = '#14172a'
+    ctx.fillRect(left, top, 14, 15)
+    ctx.fillStyle = color
+    glyph.forEach((row, j) => {
+      for (let i = 0; i < row.length; i++) if (row[i] === '1') ctx.fillRect(left + 2 + i*2, top + 1 + j*2, 2, 2)
+    })
+    ctx.fillRect(left + 1, top + 12, Math.ceil(12 * p[key] / catalog.effects[key].duration), 2)
+    left += 15
+  }
+}
+
 // Each enemy of the upper towers announces its attack where it will land, and shows what hurts.
 function tells(ctx, e, def, x, y, sx, sy, t) {
   const blink = Math.floor(t * 10) % 2
@@ -845,6 +872,19 @@ export function drawGame(ctx, g, catalog = content) {
   if (g.inside !== undefined) towerClip()
   for (const shot of g.shots) {
     const attack = catalog.attacks[shot.type || (shot.enemy ? 'blade' : 'drop')]
+    if (shot.fuse !== undefined) {
+      const { radius, duration } = catalog.effects.sticky
+      const x = sx(shot.x), y = sy(shot.y)
+      const color = shot.fuse < 0.45 && Math.floor(shot.fuse * 16) % 2 ? '#fffad4' : '#ff663e'
+      ring(ctx, x, y, radius, color, 2, 24)
+      ctx.fillStyle = '#41192c'
+      ctx.fillRect(x-5, y-5, 10, 10)
+      ctx.fillStyle = color
+      ctx.fillRect(x-3, y-3, 6, 6)
+      ctx.fillRect(x+2, y-8, Math.ceil(10 * shot.fuse / duration), 2)
+      sparkle(ctx, x+2 + Math.ceil(10 * shot.fuse / duration), y-8, '#fff3a7')
+      continue
+    }
     const img = images[attack.sprite]
     // A strip of frames animates with the clock of the game.
     const n = attack.frames || 1,
@@ -867,7 +907,7 @@ export function drawGame(ctx, g, catalog = content) {
       continue
     }
     if ((shot.enemy && attack.trail !== false) || shot.thread) {
-      ctx.fillStyle = shot.enemy ? '#ff526d' : threads[shot.thread]
+      ctx.fillStyle = glyphs[attack.effect]?.[0] ?? (shot.enemy ? '#ff526d' : threads[shot.thread])
       for (let i = 0; i < 3; i++) ctx.fillRect(-7 - i*4, i-2, 3, 4-i)
     }
     if (!shot.enemy) {
@@ -878,7 +918,14 @@ export function drawGame(ctx, g, catalog = content) {
       if (form?.radius && Math.floor(t * 16) % 2) sparkle(ctx, -9, 0, '#ff9733')
       if (shot.size > 1) ctx.scale(shot.size, shot.size)
     }
-    if (shot.thread) {
+    if (shot.thread === 'thorn') {
+      ctx.fillStyle = '#1d3a24'
+      ctx.fillRect(-6,-3,10,6)
+      ctx.fillStyle = threads.thorn
+      ctx.fillRect(-5,-2,9,4)
+      ctx.fillStyle = '#efffd8'
+      ctx.fillRect(-3,-1,10,2)
+    } else if (shot.thread) {
       ctx.fillStyle = '#281338'
       ctx.fillRect(-4, -4, 8, 8)
       sparkle(ctx, 0, 0, threads[shot.thread])
@@ -890,6 +937,7 @@ export function drawGame(ctx, g, catalog = content) {
     ctx.restore()
   }
   if (g.inside !== undefined) ctx.restore()
+  if (Object.keys(glyphs).some(key => p[key] > 0)) ailments(ctx, p, sx(p.x), sy(p.y), catalog)
 }
 
 // The editor retains its larger drawing grid for accurate placement.

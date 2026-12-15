@@ -121,14 +121,14 @@ export const bosses = {
 }
 
 export const attacks = {
-  veneno: { sprite: 'escupida', frames: 2, fps: 10, speed: 0, offset: 0, cooldown: 1.6, pattern: [[0]] },
+  veneno: { sprite: 'escupida', frames: 2, fps: 10, speed: 0, offset: 0, cooldown: 1.6, pattern: [[0]], effect: 'poison' },
   onda: { sprite: 'ascua', frames: 4, fps: 12, speed: 6, offset: 1, cooldown: 1.4, pattern: [[0.35]], brain: 'creep', trail: false },
   // The embers of the golem burn out sooner than those of a jar.
   roca: { sprite: 'ascua', frames: 4, fps: 12, speed: 0, offset: 0.6, cooldown: 1.9, pattern: [[2.4]], brain: 'ember', gravity: 18, burn: 0.5, trail: false },
   pluma: { sprite: 'espina', frames: 2, fps: 10, speed: 5.5, offset: 0, cooldown: 1.3, pattern: [[1]] },
   // Wisps bend towards the llama, turn radians per second at most.
-  fatuo: { sprite: 'esfera', frames: 4, fps: 12, speed: 4.5, offset: 0, cooldown: 1.3, pattern: [[1.2]], brain: 'wisp', turn: 0.8 },
-  badajo: { sprite: 'badajo', frames: 2, fps: 8, speed: 5, offset: 0, cooldown: 1.5, pattern: [[0]], brain: 'roll', gravity: 18, trail: false },
+  fatuo: { sprite: 'esfera', frames: 4, fps: 12, speed: 4.5, offset: 0, cooldown: 1.3, pattern: [[1.2]], brain: 'wisp', turn: 0.8, effect: 'heavy' },
+  badajo: { sprite: 'badajo', frames: 2, fps: 8, speed: 5, offset: 0, cooldown: 1.5, pattern: [[0]], brain: 'roll', gravity: 18, trail: false, effect: 'rush' },
 }
 
 const begin = (b, g, phase) => {

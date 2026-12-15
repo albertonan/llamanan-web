@@ -45,7 +45,7 @@ const words = {
     threads: {
       moth: ['Polilla de seda', 'Te acompaña y dispara al enemigo más cercano cuando atacas.', 'Pero esperas un 15 % más entre disparos.'],
       moon: ['Luna partida', 'Cada salto lanza dos estrellas hacia arriba.', 'Pero corres un 10 % más lento.'],
-      thorn: ['Cardo santo', 'Los enemigos que derrotas estallan en seis espinas.', 'Pero las tiendas te cobran un 20 % más.'],
+      thorn: ['Cardo santo', 'Los enemigos que derrotas estallan en seis espinas.', 'Pero las tiendas te cobran un 20 % más y las espinas también te pinchan (¼ de vida).'],
       sun: ['Sol de cobre', 'Tus gotas rebotan una vez en la pared y buscan otro blanco.', 'Pero tus gotas vuelan un 15 % más lentas.'],
       eye: ['Ojo de la abuela', 'Una de cada tres descargas persigue a su presa y hace un punto más de daño.', 'Pero tras un golpe estás menos tiempo a salvo.'],
       bell: ['Cencerro de sal', 'Al aterrizar, una onda daña a los enemigos y borra sus disparos cercanos.', 'Pero cada golpe te quita 5 monedas.'],
@@ -232,7 +232,7 @@ const words = {
     threads: {
       moth: ['Silk moth', 'Follows you and fires at the nearest enemy when you attack.', 'But you wait 15% longer between shots.'],
       moon: ['Broken moon', 'Each jump sends two stars upwards.', 'But you run 10% slower.'],
-      thorn: ['Holy thistle', 'Defeated enemies burst into six thorns.', 'But shops charge you 20% more.'],
+      thorn: ['Holy thistle', 'Defeated enemies burst into six thorns.', 'But shops charge you 20% more and the thorns prick you too (¼ life).'],
       sun: ['Copper sun', 'Drops bounce off a wall once and seek a target.', 'But your drops fly 15% slower.'],
       eye: ['Grandma’s eye', 'One volley in three tracks its prey and deals one extra damage.', 'But you stay safe for less time after a hit.'],
       bell: ['Salt bell', 'Landing sends out a wave that hurts nearby enemies and clears their shots.', 'But every hit takes 5 coins.'],
