@@ -731,7 +731,8 @@ function shoot(g, input, emit, catalog) {
   const attack = arms(g, catalog)
   const form = catalog.forms?.[attack.form]
   const first = g.shots.length
-  const facing = input.aimX || p.dir
+  // The aim may be one of eight keys or any angle of a stick: the drops leave on the side it points to.
+  const facing = Math.sign(input.aimX || 0) || p.dir
   const manual = input.aimX || input.aimY
   const target = !manual && input.assist && !form?.rise && nearest(g, p.x, p.y + 1, 5.5, facing)
   const eye = has(g, 'eye') && ((p.focus = (p.focus || 0) + 1) % 3 === 1)
@@ -739,7 +740,7 @@ function shoot(g, input, emit, catalog) {
   for (const shot of g.shots.slice(first)) {
     shot.vx = facing * attack.speed
     if (manual) {
-      shot.x = p.x + (input.aimX || 0) * catalog.attacks[hero.attack].offset
+      shot.x = p.x + (input.aimX || 0) / Math.hypot(input.aimX || 0, input.aimY || 0) * catalog.attacks[hero.attack].offset
       steer(shot, { x: shot.x + (input.aimX || 0), y: shot.y + (input.aimY || 0) }, attack.speed)
     } else if (target) steer(shot, target, attack.speed)
     if (eye) shot.thread = 'eye'

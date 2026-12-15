@@ -1,7 +1,7 @@
 import { textures } from './src/content.js'
 
 const prefix = 'llamanan-' + self.registration.scope + '-'
-const version = prefix + '24'
+const version = prefix + '25'
 const files = [
   './',
   './index.html',

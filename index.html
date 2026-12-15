@@ -149,18 +149,11 @@
         <canvas id="canvas" width="640" height="800"></canvas>
         <div id="chapter" role="status" hidden><small></small><strong></strong><p></p></div>
         <div id="touch">
-          <button class="box" data-key="left" data-label="left">
-            <svg><use href="#back" /></svg>
-          </button>
-          <button class="box" data-key="right" data-label="right">
-            <svg class="flip"><use href="#back" /></svg>
-          </button>
+          <div class="stick" id="moveStick" data-label="move"><i></i></div>
           <button class="box" data-key="dash" data-label="dash" hidden disabled>
             <svg><use href="#dash" /></svg>
           </button>
-          <button class="box" data-key="fire" data-label="attack">
-            <img src="assets/ataquellama.png" alt="" />
-          </button>
+          <div class="stick aim" id="aimStick" data-label="attack"><img src="assets/ataquellama.png" alt="" /><i></i></div>
           <button class="box gold" data-key="jump" data-label="jump">
             <svg><use href="#up" /></svg>
           </button>

@@ -170,8 +170,8 @@ $('stats').onclick = diary
 
 function controls(back) {
   let html = row(t.move, '← → / A D') + row(t.jump, t.keys) + row(t.attack, 'X / F') +
-    row(t.aim, 'I J K L') + row(t.pause, 'Esc / P')
-  if (touch.matches) html = row(t.move, '← →') + row(t.jump, icon('up')) + row(t.attack, '<img width="34" src="assets/ataquellama.png" alt="">') + html
+    row(t.aim, t.aimKeys) + row(t.pause, 'Esc / P') + row(t.gamepad, t.gamepadKeys)
+  if (touch.matches) html = row(t.move, t.moveStick) + row(t.jump, icon('up')) + row(t.attack, t.aimStick) + html
   html += para(t.chooseKeys) + (touch.matches ? para(t.guideTouch) : '') + para(t.guideGame)
   const actions = [[back ? t.pause : t.menu, back]]
   if (!back && install)
@@ -690,6 +690,7 @@ const pressed = new Map()
 const input = { assist: true }
 const tapped = new Set()
 const aimKeys = { west: [-1, 0], east: [1, 0], north: [0, 1], south: [0, -1] }
+const sticks = { move: 0, firing: false, aimX: 0, aimY: 0 }
 const loom = $('loom')
 function choose() {
   stop()
@@ -745,6 +746,8 @@ function stop() {
   pressed.clear()
   tapped.clear()
   input.jump = input.dash = input.fire = false
+  Object.assign(sticks, { move: 0, firing: false, aimX: 0, aimY: 0 })
+  document.querySelectorAll('.stick i').forEach((knob) => (knob.style.translate = ''))
   document.querySelectorAll('.pressed').forEach((el) => el.classList.remove('pressed'))
 }
 function resume() {
@@ -763,9 +766,11 @@ function frame(now) {
   last = now
   input.left = input.right = false
   input.aimX = input.aimY = 0
-  let firing = false
+  let firing = false, up = false, down = false
   for (const action of [...tapped, ...pressed.values()]) {
-    if (action === 'fire' || action === 'fireJump') firing = true
+    if (action === 'fire') firing = true
+    if (action === 'up') up = true
+    if (action === 'down') down = true
     if (action === 'left' || action === 'right') {
       input.left = action === 'left'
       input.right = action === 'right'
@@ -776,6 +781,21 @@ function frame(now) {
       input.aimY = aim[1] || input.aimY
     }
   }
+  // Keyboard: up or down while firing aims there, and with a side held, along the diagonal.
+  if (firing && (up || down) && !input.aimX && !input.aimY) {
+    input.aimY = up ? 1 : -1
+    input.aimX = input.right ? 1 : input.left ? -1 : 0
+  }
+  // The sticks of the screen and of a controller.
+  if (sticks.move < -0.35) [input.left, input.right] = [true, false]
+  if (sticks.move > 0.35) [input.left, input.right] = [false, true]
+  if (sticks.firing) {
+    firing = true
+    if (sticks.aimX || sticks.aimY) [input.aimX, input.aimY] = [sticks.aimX, sticks.aimY]
+  }
+  if (gamepad(input)) firing = true
+  // Start paused the game in the middle of this frame.
+  if (!running) return
   firing ||= !!(input.aimX || input.aimY)
   input.fire ||= firing
   while (elapsed >= dt && game.status === 'playing') {
@@ -810,8 +830,11 @@ const keyboard = {
   KeyA: 'left',
   ArrowRight: 'right',
   KeyD: 'right',
-  ArrowUp: 'jump',
-  KeyW: 'jump',
+  // Only the space bar jumps: up and down aim the shot.
+  ArrowUp: 'up',
+  KeyW: 'up',
+  ArrowDown: 'down',
+  KeyS: 'down',
   Space: 'jump',
   KeyX: 'fire',
   KeyF: 'fire',
@@ -845,11 +868,7 @@ window.addEventListener('keyup', (e) => pressed.delete(e.code))
 const pads = [...document.querySelectorAll('[data-key]:not([hidden])')]
 function lightPads() {
   const down = new Set(pressed.values())
-  if (down.has('north') || down.has('south')) down.add('fire')
-  for (const pad of pads) {
-    const key = pad.dataset.key
-    pad.classList.toggle('pressed', down.has(key) || (down.has('fireJump') && ['fire', 'jump'].includes(key)))
-  }
+  for (const pad of pads) pad.classList.toggle('pressed', down.has(pad.dataset.key))
 }
 for (const el of pads) {
   el.onpointerdown = (e) => {
@@ -859,38 +878,84 @@ for (const el of pads) {
     press(e.pointerId, el.dataset.key)
     lightPads()
   }
-  el.onpointermove = (e) => {
-    if (!running || !pressed.has(e.pointerId)) return
-    const old = pressed.get(e.pointerId)
-    const key = el.dataset.key
-    // Capturing the finger keeps the pad engaged even in the gap between buttons.
-    if (key === 'left' || key === 'right') {
-      const middle = (pads[0].getBoundingClientRect().right + pads[1].getBoundingClientRect().left) / 2
-      pressed.set(e.pointerId, e.clientX < middle ? 'left' : 'right')
-    } else {
-      const jump = pads.find((pad) => pad.dataset.key === 'jump').getBoundingClientRect()
-      const fire = pads.find((pad) => pad.dataset.key === 'fire').getBoundingClientRect()
-      const onJump = e.clientX > (jump.left + fire.right) / 2
-      if (!onJump && e.clientY < fire.top - 6) {
-        pressed.set(e.pointerId, 'north')
-        lightPads()
-        return
-      }
-      if (!onJump && e.clientY > fire.bottom + 5) {
-        pressed.set(e.pointerId, 'south')
-        lightPads()
-        return
-      }
-      if (key === 'fire' && onJump && old !== 'fireJump') input.jump = true
-      pressed.set(e.pointerId, onJump ? (key === 'fire' ? 'fireJump' : 'jump') : 'fire')
-    }
-    lightPads()
-  }
   el.onpointerup = el.onpointercancel = el.onlostpointercapture = (e) => {
     pressed.delete(e.pointerId)
     lightPads()
   }
   el.oncontextmenu = (e) => e.preventDefault()
+}
+// Two sticks on the screen: the left one runs, the right one fires where it is pushed, at any
+// angle. A touch on the right stick that does not move fires straight ahead.
+function stick(el, moved, released) {
+  const knob = el.querySelector('i')
+  let finger = null
+  const place = (e) => {
+    const box = el.getBoundingClientRect()
+    const r = Math.min(box.width, box.height) / 2
+    let dx = (e.clientX - (box.left + box.width / 2)) / r, dy = (box.top + box.height / 2 - e.clientY) / r
+    const far = Math.hypot(dx, dy)
+    if (far > 1) [dx, dy] = [dx / far, dy / far]
+    knob.style.translate = (dx * r * 0.55).toFixed(1) + 'px ' + (-dy * r * 0.55).toFixed(1) + 'px'
+    moved(dx, dy)
+  }
+  el.onpointerdown = (e) => {
+    if (!running || finger !== null) return
+    e.preventDefault()
+    finger = e.pointerId
+    el.setPointerCapture(e.pointerId)
+    el.classList.add('pressed')
+    place(e)
+  }
+  el.onpointermove = (e) => {
+    if (e.pointerId === finger && running) place(e)
+  }
+  el.onpointerup = el.onpointercancel = el.onlostpointercapture = (e) => {
+    if (e.pointerId !== finger) return
+    finger = null
+    knob.style.translate = ''
+    el.classList.remove('pressed')
+    released()
+  }
+  el.oncontextmenu = (e) => e.preventDefault()
+}
+stick($('moveStick'), (dx) => (sticks.move = dx), () => (sticks.move = 0))
+stick(
+  $('aimStick'),
+  (dx, dy) => {
+    sticks.firing = true
+    const far = Math.hypot(dx, dy)
+    ;[sticks.aimX, sticks.aimY] = far > 0.3 ? [dx / far, dy / far] : [0, 0]
+  },
+  () => Object.assign(sticks, { firing: false, aimX: 0, aimY: 0 }),
+)
+
+// A controller: the left stick or the cross runs, the right stick fires where it points, A jumps,
+// the right trigger or X fires straight ahead, B or the right bumper dashes and Start pauses.
+let padWas = []
+function gamepad(input) {
+  const pad = [...(navigator.getGamepads?.() || [])].find((p) => p?.connected)
+  if (!pad) return false
+  const held = (i) => !!pad.buttons[i]?.pressed || (pad.buttons[i]?.value || 0) > 0.5
+  const fresh = (i) => held(i) && !padWas[i]
+  const x = pad.axes[0] || 0
+  if (x < -0.35 || held(14)) [input.left, input.right] = [true, false]
+  if (x > 0.35 || held(15)) [input.left, input.right] = [false, true]
+  if (fresh(0)) input.jump = true
+  if (fresh(1) || fresh(5)) input.dash = true
+  if (fresh(9)) {
+    padWas = pad.buttons.map((b) => b.pressed)
+    pause()
+    return false
+  }
+  const ax = pad.axes[2] || 0, ay = -(pad.axes[3] || 0)
+  const far = Math.hypot(ax, ay)
+  let firing = held(7) || held(2)
+  if (far > 0.5) {
+    ;[input.aimX, input.aimY] = [ax / far, ay / far]
+    firing = true
+  }
+  padWas = pad.buttons.map((b, i) => held(i))
+  return firing
 }
 
 titleValley($('titleValley'))
